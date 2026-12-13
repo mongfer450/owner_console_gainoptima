@@ -1599,6 +1599,8 @@ function initEvents() {
 
   const openTodayBtn = document.getElementById("openTodaySalesModalBtn");
   if (openTodayBtn) openTodayBtn.addEventListener("click", openTodaySalesModal);
+  const refreshBtn = document.getElementById("refreshLiveBtn");
+  if (refreshBtn) refreshBtn.addEventListener("click", () => loadAllData(true));
   const closeTodayBtn = document.getElementById("closeTodaySalesModalBtn");
   if (closeTodayBtn) closeTodayBtn.addEventListener("click", closeTodaySalesModal);
   const todayModalEl = document.getElementById("todaySalesModal");
@@ -1856,33 +1858,269 @@ function initEvents() {
   });
 }
 
-async function loadAllData() {
-  try {
-    const [revRes, chkRes] = await Promise.all([
-      fetch(`./revenue_data.json?t=${Date.now()}`),
-      fetch(`./staff_checkins.json?t=${Date.now()}`)
-    ]);
-    if (!revRes.ok) throw new Error(`Revenue HTTP ${revRes.status}`);
-    const revData = await revRes.json();
-    ALL_TRANSACTIONS = revData.transactions || [];
-    SHEET_META = {
-      source: revData.source || "Gain Optima — Revenue (DATA2)",
-      syncedAt: revData.syncedAt || "",
-      totalRows: revData.totalRows || ALL_TRANSACTIONS.length
-    };
+const LIVE_SHEETS = {
+  revenueCsvUrl: "https://docs.google.com/spreadsheets/d/11JY-u1njafkk_zIQSX4N-FQIRvvXGoTwR9MWkNkT3s4/gviz/tq?tqx=out:csv&gid=755413768",
+  checkinCsvUrl: "https://docs.google.com/spreadsheets/d/1xH5kKeXAqNaEZzheWAFZEKdQHbsMi55AipuoTkn_PoY/gviz/tq?tqx=out:csv&gid=123735032"
+};
 
-    if (chkRes.ok) {
-      const chkData = await chkRes.json();
-      ALL_STAFF_CHECKINS = chkData.checkins || [];
+let lastSyncEpoch = 0;
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell);
+      if (row.some((c) => c.trim() !== "")) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  if (cell.length > 0 || row.length > 0) {
+    row.push(cell);
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+  }
+  return rows;
+}
+
+function parseAmountVal(val) {
+  if (!val) return null;
+  const cleaned = String(val).replace(/,/g, "").replace(/[^0-9.\-]/g, "");
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+}
+
+function getTimeBandFromHour(hour) {
+  if (hour < 6) return "b00_06";
+  if (hour < 10) return "b06_10";
+  if (hour < 14) return "b10_14";
+  if (hour < 18) return "b14_18";
+  if (hour < 22) return "b18_22";
+  return "b22_24";
+}
+
+function parseRevenueTimestamp(ts) {
+  const s = (ts || "").trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const [, mo, d, y, hh = "0", mm = "0"] = m;
+    const hour = Number(hh);
+    return {
+      date: `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      time: `${String(hour).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+      hour
+    };
+  }
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+  if (iso) {
+    const [, y, mo, d, hh = "0", mm = "0"] = iso;
+    const hour = Number(hh);
+    return { date: `${y}-${mo}-${d}`, time: `${String(hour).padStart(2, "0")}:${String(mm).padStart(2, "0")}`, hour };
+  }
+  return null;
+}
+
+function parseCheckinTimestamp(ts) {
+  const s = (ts || "").trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})/);
+  if (m) {
+    const [, d, mo, y, hh, mm] = m;
+    return {
+      date: `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
+      time: `${String(Number(hh)).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+    };
+  }
+  return null;
+}
+
+function normalizeCategoryLive(rawType, pkg) {
+  const p = (pkg || "").toLowerCase();
+  if (p.includes("hyrox")) return "PT";
+  if (p.includes("day pass") || p.includes("daypass")) return "สมาชิก (MB)";
+  return (rawType || "").trim().toUpperCase() === "PT" ? "PT" : "สมาชิก (MB)";
+}
+
+function parseRevenueCsv(csvText) {
+  const rows = parseCSV(csvText);
+  if (rows.length < 2) return [];
+  const header = rows[0].map((h) => h.trim());
+  const idx = (name) => header.indexOf(name);
+  const iTs = idx("Timestamp");
+  const iType = idx("ประเภทรายการ");
+  const iCust = idx("ชื่อ-นามสกุล(ลูกค้า)");
+  const iPkg = idx("Package ที่สมัคร");
+  const iPrice = idx("ราคา");
+  const iEdited = idx("ยอดแก้ไข");
+  const iPay = idx("ช่องทางการชำระเงิน");
+  const iCustType = idx("ประเภทลูกค้า");
+  const iStaff = idx("พนักงานที่ขาย");
+  const iStatus = idx("สถานะ");
+
+  const txs = [];
+  for (let r = 1; r < rows.length; r++) {
+    const cols = rows[r];
+    const parsedTs = parseRevenueTimestamp(cols[iTs]);
+    if (!parsedTs) continue;
+
+    let pkg = (cols[iPkg] || "").trim();
+    const rawPrice = (cols[iPrice] || "").trim();
+    const rawEdited = (cols[iEdited] || "").trim();
+
+    let amount = parseAmountVal(rawEdited);
+    if (amount === null) amount = parseAmountVal(rawPrice);
+    if (!pkg && parseAmountVal(rawPrice) === null && rawPrice) pkg = rawPrice;
+    if (amount === null) continue;
+
+    let staff = (cols[iStaff] || "").trim();
+    if (!staff || staff === "New" || staff === "Old") {
+      const alt = (cols[iCustType] || "").trim();
+      staff = alt && alt !== "New" && alt !== "Old" ? alt : "ไม่ระบุ";
     }
 
-    document.getElementById("syncDatasetMeta").textContent = `Revenue (${ALL_TRANSACTIONS.length.toLocaleString()}) · Check-in (${ALL_STAFF_CHECKINS.length.toLocaleString()})`;
-    renderAll();
-  } catch (err) {
-    console.error("Failed to load sheet data:", err);
-    document.getElementById("syncDatasetMeta").textContent = "โหลดข้อมูลไม่สำเร็จ";
+    txs.push({
+      date: parsedTs.date,
+      time: parsedTs.time,
+      hour: parsedTs.hour,
+      timeBand: getTimeBandFromHour(parsedTs.hour),
+      category: normalizeCategoryLive(cols[iType], pkg),
+      package: pkg || "ไม่ระบุแพ็กเกจ",
+      amount,
+      payment: (cols[iPay] || "").trim() || "ไม่ระบุ",
+      staff,
+      customer: (cols[iCust] || "").trim() || "ไม่ระบุ",
+      status: (cols[iStatus] || "").trim()
+    });
   }
+  txs.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return txs;
+}
+
+function parseCheckinCsv(csvText) {
+  const rows = parseCSV(csvText);
+  if (rows.length < 2) return [];
+  const header = rows[0].map((h) => h.trim());
+  const iTs = header.indexOf("ประทับเวลา");
+  const iStaff = header.indexOf("เช็คชื่อเข้างาน");
+  const list = [];
+  for (let r = 1; r < rows.length; r++) {
+    const cols = rows[r];
+    const parsed = parseCheckinTimestamp(cols[iTs >= 0 ? iTs : 0]);
+    const staff = (cols[iStaff >= 0 ? iStaff : 1] || "").trim();
+    if (!parsed || !staff) continue;
+    list.push({ date: parsed.date, time: parsed.time, staff });
+  }
+  list.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return list;
+}
+
+async function loadAllData(manual = false) {
+  const metaEl = document.getElementById("syncDatasetMeta");
+  const refreshBtn = document.getElementById("refreshLiveBtn");
+  if (manual && metaEl) metaEl.textContent = "กำลังซิงก์ข้อมูลล่าสุด...";
+  if (refreshBtn) refreshBtn.style.opacity = "0.5";
+
+  const cacheBust = `&_t=${Date.now()}`;
+  let liveLoaded = false;
+
+  try {
+    const [revRes, chkRes] = await Promise.all([
+      fetch(LIVE_SHEETS.revenueCsvUrl + cacheBust, { cache: "no-store" }),
+      fetch(LIVE_SHEETS.checkinCsvUrl + cacheBust, { cache: "no-store" })
+    ]);
+
+    if (revRes.ok) {
+      const revCsv = await revRes.text();
+      const parsedTxs = parseRevenueCsv(revCsv);
+      if (parsedTxs.length > 0) {
+        ALL_TRANSACTIONS = parsedTxs;
+        SHEET_META = {
+          source: "Live Google Sheet: Gain Optima — Revenue (DATA2)",
+          syncedAt: new Date().toISOString(),
+          totalRows: parsedTxs.length
+        };
+        liveLoaded = true;
+      }
+    }
+
+    if (chkRes.ok) {
+      const chkCsv = await chkRes.text();
+      const parsedChk = parseCheckinCsv(chkCsv);
+      if (parsedChk.length > 0) {
+        ALL_STAFF_CHECKINS = parsedChk;
+      }
+    }
+  } catch (err) {
+    console.warn("Live Google Sheet fetch failed, falling back to cached JSON:", err);
+  }
+
+  // Fallback to local JSON snapshot if live fetch unavailable
+  if (!liveLoaded && ALL_TRANSACTIONS.length === 0) {
+    try {
+      const [revRes, chkRes] = await Promise.all([
+        fetch(`./revenue_data.json?t=${Date.now()}`),
+        fetch(`./staff_checkins.json?t=${Date.now()}`)
+      ]);
+      if (revRes.ok) {
+        const revData = await revRes.json();
+        ALL_TRANSACTIONS = revData.transactions || [];
+        SHEET_META = {
+          source: revData.source || "Gain Optima — Revenue (Cached)",
+          syncedAt: revData.syncedAt || "",
+          totalRows: revData.totalRows || ALL_TRANSACTIONS.length
+        };
+      }
+      if (chkRes.ok) {
+        const chkData = await chkRes.json();
+        ALL_STAFF_CHECKINS = chkData.checkins || [];
+      }
+    } catch (fallbackErr) {
+      console.error("Failed to load fallback JSON:", fallbackErr);
+      if (metaEl) metaEl.textContent = "โหลดข้อมูลไม่สำเร็จ";
+    }
+  }
+
+  lastSyncEpoch = Date.now();
+  const nowStr = new Date().toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  if (metaEl && ALL_TRANSACTIONS.length > 0) {
+    metaEl.textContent = `${liveLoaded ? "Live" : "Cached"} ${nowStr} · ${ALL_TRANSACTIONS.length.toLocaleString()} รายการ`;
+  }
+  if (refreshBtn) refreshBtn.style.opacity = "1";
+  renderAll();
 }
 
 initEvents();
 loadAllData();
+
+// Auto-refresh live Google Sheets every 60 seconds and when returning to tab
+setInterval(() => {
+  if (!document.hidden) loadAllData(false);
+}, 60000);
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && Date.now() - lastSyncEpoch > 30000) {
+    loadAllData(false);
+  }
+});
