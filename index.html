@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="th" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gain Optima — Owner Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile Sidebar Backdrop -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L20.5 6.8V17.2L12 22L3.5 17.2V6.8L12 2Z" stroke="currentColor" stroke-width="1.9" />
+            <path d="M8.5 12.5L11 15L15.8 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Gain Optima</div>
+          <div class="brand-sub">Owner Console</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Main navigation">
+        <button class="nav-item active" data-view="overview">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="3" width="7" height="9" rx="1.5" />
+            <rect x="14" y="3" width="7" height="5" rx="1.5" />
+            <rect x="14" y="12" width="7" height="9" rx="1.5" />
+            <rect x="3" y="16" width="7" height="5" rx="1.5" />
+          </svg>
+          <span data-i18n="navOverview">ภาพรวมธุรกิจ</span>
+        </button>
+        <button class="nav-item" data-view="explorer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M21 21l-4.35-4.35" stroke-linecap="round" />
+          </svg>
+          <span data-i18n="navExplorer">วิเคราะห์ยอดขาย</span>
+        </button>
+        <button class="nav-item" data-view="packages">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 7h18M3 12h18M3 17h18" stroke-linecap="round" />
+          </svg>
+          <span data-i18n="navPackages">ยอดขายรายแพ็กเกจ</span>
+        </button>
+        <button class="nav-item" data-view="staff">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span data-i18n="navStaff">การทำงานพนักงาน</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-card">
+          <div class="sync-status-row">
+            <span class="status-dot"></span>
+            <span class="sync-label" data-i18n="verifiedLabel">Google Sheet Synced</span>
+          </div>
+          <div class="sync-time" id="syncDatasetMeta">Gain Optima — Revenue</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Toggle Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 12h18M3 6h18M3 18h18" stroke-linecap="round" />
+            </svg>
+          </button>
+          <div>
+            <h1 class="page-title" id="pageTitle">ภาพรวมธุรกิจ</h1>
+            <p class="page-subtitle" id="pageSubtitle">Gain Optima Owner Console · สรุปยอดขายวันนี้ พนักงานเช็คอิน และยอดเดือนปัจจุบัน</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="mobile-data-toggle" id="mobileDataModeBtn" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke-linecap="round" />
+            </svg>
+            <span id="mobileDataModeLabel">โหมดดู Data</span>
+          </button>
+
+          <button class="theme-pill" id="themeToggleBtn" title="Switch White-Gold / Black-Gold">
+            <span id="themeBadgeDot">●</span>
+            <span id="themeLabel">White · Gold</span>
+          </button>
+
+          <button class="icon-btn" id="privacyToggleBtn" title="Hide/Show Revenue" aria-label="Toggle Privacy Mode">
+            <svg id="eyeOpenIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <svg id="eyeClosedIcon" class="hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+              <line x1="1" y1="1" x2="23" y2="23" />
+            </svg>
+          </button>
+
+          <button class="btn-lang" id="langToggleBtn">TH / EN</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- Global Sales Query Bar (Shown on Query & Packages views) -->
+        <section class="query-bar hidden" id="globalQueryBar" aria-label="Sales Query Controls">
+          <div class="query-controls">
+            <div class="date-range-stepper">
+              <button class="stepper-btn range-arrow-btn" id="prevPeriodBtn" title="ช่วงเวลาก่อนหน้า" aria-label="ช่วงเวลาก่อนหน้า">‹</button>
+              <div class="query-field">
+                <label class="query-label" for="startDateInput" data-i18n="fromDate">ตั้งแต่วันที่</label>
+                <input type="date" id="startDateInput" class="input" />
+              </div>
+              <div class="query-field">
+                <label class="query-label" for="endDateInput" data-i18n="toDate">ถึงวันที่</label>
+                <input type="date" id="endDateInput" class="input" />
+              </div>
+              <button class="stepper-btn range-arrow-btn" id="nextPeriodBtn" title="ช่วงเวลาถัดไป" aria-label="ช่วงเวลาถัดไป">›</button>
+            </div>
+            <div class="query-field">
+              <label class="query-label" for="categoryFilter" data-i18n="category">หมวดหมู่</label>
+              <select id="categoryFilter" class="select">
+                <option value="ALL">ทั้งหมด (All Categories)</option>
+                <option value="PT">PT (Personal Training)</option>
+                <option value="สมาชิก (MB)">สมาชิก (Membership)</option>
+              </select>
+            </div>
+            <div class="query-field">
+              <label class="query-label" for="timeBandFilter" data-i18n="timeBand">ช่วงเวลาที่ซื้อ</label>
+              <select id="timeBandFilter" class="select">
+                <option value="ALL">ทุกช่วงเวลา (00:00–24:00)</option>
+                <option value="b06_10">06:00–10:00 (เช้า)</option>
+                <option value="b10_14">10:00–14:00 (กลางวัน)</option>
+                <option value="b14_18">14:00–18:00 (บ่าย–เย็น)</option>
+                <option value="b18_22">18:00–22:00 (ค่ำ)</option>
+                <option value="b22_24">22:00–24:00 (ดึก)</option>
+              </select>
+            </div>
+            <button class="btn btn-secondary" id="resetQueryBtn" data-i18n="reset">รีเซ็ต</button>
+          </div>
+
+          <div class="preset-row timeframe-bar">
+            <div class="tf-group">
+              <span class="preset-label">Timeframe:</span>
+              <div class="timeframe-pills" id="queryTimeframePills">
+                <button class="pill-btn" data-tf="day">วัน</button>
+                <button class="pill-btn" data-tf="week">สัปดาห์</button>
+                <button class="pill-btn active" data-tf="month">เดือน</button>
+                <button class="pill-btn" data-tf="year">ปี</button>
+              </div>
+            </div>
+
+            <div class="tf-group">
+              <span class="preset-label" data-i18n="quickQueries">หมวดด่วน:</span>
+              <button class="chip" data-preset="pt_only">เฉพาะ PT</button>
+              <button class="chip" data-preset="mb_only">เฉพาะ Membership</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 1: BUSINESS OVERVIEW (ภาพรวมธุรกิจ) -->
+        <section id="view-overview" class="view active">
+
+             <!-- 1. ภาพรวมยอดขายเดือนนี้ และ MB, PT (3 ยอดขาย + Pie Chart + %) -->
+          <div class="card mtd-summary-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">ภาพรวมยอดขายเดือนนี้ (รวม · MB · PT)</h2>
+                <p class="card-subtitle" id="bizMtdSubtitle">สรุปยอดขายตั้งแต่ต้นเดือนจนถึงวันนี้ แยกแจกแจงเป็น Pie Chart และ %</p>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="goToExplorerBtn">เปิดหน้าวิเคราะห์ยอดขาย →</button>
+            </div>
+
+            <div class="biz-mtd-layout">
+              <div class="biz-kpi-stack">
+                <div class="biz-metric-box biz-metric-primary">
+                  <div class="kpi-header">
+                    <span class="kpi-label">ยอดขายรวมเดือนนี้</span>
+                    <span class="badge badge-gold" id="bizMtdDateBadge">MTD</span>
+                  </div>
+                  <div class="kpi-value tabular" id="bizMtdTotal">฿0</div>
+                  <div class="kpi-footer">
+                    <span class="pnl-pill gold" id="bizMtdTotalUnits">0 รายการ</span>
+                    <span class="kpi-muted">100.0% ของยอดเดือนนี้</span>
+                  </div>
+                </div>
+
+                <div class="biz-metric-box">
+                  <div class="kpi-header">
+                    <span class="kpi-label">Membership (MB)</span>
+                    <span class="badge badge-neutral tabular" id="bizMtdMbPct">0.0%</span>
+                  </div>
+                  <div class="kpi-value tabular" id="bizMtdMb">฿0</div>
+                  <div class="kpi-footer">
+                    <span class="pnl-pill pos" id="bizMtdMbUnits">0 รายการ</span>
+                    <span class="kpi-muted">MB &amp; Day pass</span>
+                  </div>
+                </div>
+
+                <div class="biz-metric-box">
+                  <div class="kpi-header">
+                    <span class="kpi-label">Personal Training (PT)</span>
+                    <span class="badge badge-gold tabular" id="bizMtdPtPct">0.0%</span>
+                  </div>
+                  <div class="kpi-value tabular" id="bizMtdPt">฿0</div>
+                  <div class="kpi-footer">
+                    <span class="pnl-pill gold" id="bizMtdPtUnits">0 รายการ</span>
+                    <span class="kpi-muted">PT &amp; Hyrox sim</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="biz-pie-panel">
+                <div class="pie-chart-wrap" id="bizPieChartWrap"></div>
+                <div class="pie-legend" id="bizPieLegend"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dedicated Container: Monthly Target -->
+          <div class="card target-section-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">เป้าหมายยอดขายเดือนนี้ (Target)</h2>
+                <p class="card-subtitle">ปรับเป้ายอดขายรวมและสัดส่วน MB / PT ได้ทันที · สีแดง (&lt;70%) · สีเหลือง (70–99%) · สีเขียว (≥100%)</p>
+              </div>
+              <span class="badge badge-neutral tabular" id="targetDaysLeftLabel">เหลือ 0 วัน</span>
+            </div>
+
+            <div class="target-cards-grid">
+              <!-- Target รวม -->
+              <div class="target-card-box target-card-primary">
+                <div class="target-card-head">
+                  <span class="kpi-label">Target ยอดขายรวม</span>
+                  <span class="status-badge tabular" id="totalTargetPct">0%</span>
+                </div>
+                <div class="inline-target-row">
+                  <span class="target-amt-big tabular" id="totalTargetAmt">฿1,500,000</span>
+                  <span class="inline-pct-wrap"><input type="number" id="monthlyTargetInput" class="inline-total-input tabular" value="1500000" min="0" step="50000" aria-label="พิมพ์ Target ยอดขายรวม" /></span>
+                </div>
+                <input type="range" id="monthlyTargetSlider" class="compact-slider" min="500000" max="3000000" step="50000" value="1500000" aria-label="ปรับ Target ยอดขายรวม" />
+                <div class="mini-progress-track">
+                  <div class="mini-progress-fill" id="totalProgressFill" style="width:0%"></div>
+                </div>
+                <div class="target-status-line tabular" id="totalTargetGap">ขาดอีก ฿0</div>
+              </div>
+
+              <!-- Target MB -->
+              <div class="target-card-box">
+                <div class="target-card-head">
+                  <span class="kpi-label">Target Membership (MB)</span>
+                  <span class="status-badge tabular" id="mbTargetPct">0%</span>
+                </div>
+                <div class="inline-target-row">
+                  <span class="target-amt-big tabular" id="mbTargetAmt">฿450,000</span>
+                  <span class="inline-pct-wrap"><input type="number" id="targetMbPctInput" class="inline-pct tabular" value="30" min="0" max="100" />%</span>
+                </div>
+                <input type="range" id="mbSplitSlider" class="compact-slider" min="0" max="100" value="30" aria-label="ปรับสัดส่วน Target MB" />
+                <div class="mini-progress-track">
+                  <div class="mini-progress-fill" id="mbProgressFill" style="width:0%"></div>
+                </div>
+                <div class="target-status-line tabular" id="mbTargetGap">ขาดอีก ฿0</div>
+              </div>
+
+              <!-- Target PT -->
+              <div class="target-card-box">
+                <div class="target-card-head">
+                  <span class="kpi-label">Target Personal Training (PT)</span>
+                  <span class="status-badge tabular" id="ptTargetPct">0%</span>
+                </div>
+                <div class="inline-target-row">
+                  <span class="target-amt-big tabular" id="ptTargetAmt">฿1,050,000</span>
+                  <span class="inline-pct-wrap"><input type="number" id="targetPtPctInput" class="inline-pct tabular" value="70" min="0" max="100" />%</span>
+                </div>
+                <input type="range" id="ptSplitSlider" class="compact-slider" min="0" max="100" value="70" aria-label="ปรับสัดส่วน Target PT" />
+                <div class="mini-progress-track">
+                  <div class="mini-progress-fill" id="ptProgressFill" style="width:0%"></div>
+                </div>
+                <div class="target-status-line tabular" id="ptTargetGap">ขาดอีก ฿0</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Today's Sales + Today's Staff Check-in -->
+          <div class="biz-top-grid">
+            <!-- ข้อมูลยอดขายวันนี้ -->
+            <div class="card today-sales-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="todaySalesTitle">ข้อมูลยอดขายวันนี้</h2>
+                  <p class="card-subtitle" id="todaySalesSubtitle">ชื่อแพ็กเกจ · ยอดขาย · พนักงานผู้ขาย</p>
+                </div>
+                <div class="today-summary-pills">
+                  <div class="date-stepper">
+                    <button class="stepper-btn" id="salesPrevDayBtn" title="วันก่อนหน้า" aria-label="วันก่อนหน้า">‹</button>
+                    <input type="date" id="todaySalesDateInput" class="input input-sm" aria-label="เลือกวันที่ยอดขาย" />
+                    <button class="stepper-btn" id="salesNextDayBtn" title="วันถัดไป" aria-label="วันถัดไป">›</button>
+                  </div>
+                  <span class="badge badge-gold tabular" id="todaySalesCountBadge">0 รายการ</span>
+                  <span class="pnl-pill gold tabular" id="todaySalesTotalBadge">฿0</span>
+                </div>
+              </div>
+
+              <!-- Clickable 3-Box Summary (Total / MB / PT) → opens breakdown popup -->
+              <button type="button" class="today-sales-summary-btn" id="openTodaySalesModalBtn" aria-label="ดูรายการแจกแจงยอดขายวันนี้">
+                <div class="today-mini-grid">
+                  <div class="today-mini-box today-mini-primary">
+                    <span class="today-mini-label">ยอดรวมวันนี้</span>
+                    <span class="today-mini-val tabular" id="todaySumTotal">฿0</span>
+                    <span class="today-mini-sub tabular" id="todaySumTotalUnits">0 รายการ</span>
+                  </div>
+                  <div class="today-mini-box">
+                    <span class="today-mini-label">MB</span>
+                    <span class="today-mini-val tabular" id="todaySumMb">฿0</span>
+                    <span class="today-mini-sub tabular" id="todaySumMbUnits">0 รายการ</span>
+                  </div>
+                  <div class="today-mini-box">
+                    <span class="today-mini-label">PT</span>
+                    <span class="today-mini-val tabular" id="todaySumPt">฿0</span>
+                    <span class="today-mini-sub tabular" id="todaySumPtUnits">0 รายการ</span>
+                  </div>
+                </div>
+                <div class="today-tap-hint">แตะเพื่อดูรายการแจกแจงยอดขาย ›</div>
+              </button>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ชื่อแพ็กเกจ</th>
+                      <th class="text-right">ยอดขาย</th>
+                      <th>พนักงานที่ขาย</th>
+                      <th>ชื่อลูกค้า</th>
+                    </tr>
+                  </thead>
+                  <tbody id="todaySalesTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- 3. ข้อมูลพนักงานเช็คอินวันนี้ -->
+            <div class="card staff-checkin-card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="staffCheckinTitle">พนักงานเช็คอินวันนี้</h2>
+                  <p class="card-subtitle" id="staffCheckinSubtitle">อัปเดตจาก Google Sheet เช็คชื่อเข้างาน</p>
+                </div>
+                <div class="checkin-header-controls">
+                  <div class="date-stepper">
+                    <button class="stepper-btn" id="checkinPrevDayBtn" title="วันก่อนหน้า" aria-label="วันก่อนหน้า">‹</button>
+                    <input type="date" id="staffCheckinDateInput" class="input input-sm" aria-label="เลือกวันที่เช็คอินพนักงาน" />
+                    <button class="stepper-btn" id="checkinNextDayBtn" title="วันถัดไป" aria-label="วันถัดไป">›</button>
+                  </div>
+                  <span class="badge badge-emerald tabular" id="staffCheckinCountBadge">0 คน</span>
+                </div>
+              </div>
+              <div class="checkin-list" id="staffCheckinList"></div>
+            </div>
+          </div>
+
+       
+        </section>
+
+        <!-- VIEW 2: SALES ANALYTICS (วิเคราะห์ยอดขาย) -->
+        <section id="view-explorer" class="view">
+          <!-- Period Comparison Banner -->
+          <div class="compare-banner" id="compareBanner">
+            <div class="compare-banner-left">
+              <span class="badge badge-gold" id="compareTfBadge">เทียบรายเดือน</span>
+              <span id="comparePeriodText">ช่วงปัจจุบัน: —</span>
+              <div class="compare-range-inputs">
+                <span class="compare-vs-label">เทียบกับ:</span>
+                <input type="date" id="compareStartInput" class="input input-sm" aria-label="วันที่เริ่มต้นช่วงเปรียบเทียบ" />
+                <span>→</span>
+                <input type="date" id="compareEndInput" class="input input-sm" aria-label="วันที่สิ้นสุดช่วงเปรียบเทียบ" />
+                <button class="btn btn-ghost btn-sm hidden" id="compareAutoResetBtn" title="กลับไปเทียบช่วงก่อนหน้าอัตโนมัติ">อัตโนมัติ</button>
+              </div>
+            </div>
+            <div class="compare-banner-right tabular" id="compareSummaryRight">—</div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="card kpi-card kpi-primary">
+              <div class="kpi-header">
+                <span class="kpi-label" data-i18n="kpiRevenue">ยอดขายรวม (รวม VAT)</span>
+                <span class="badge badge-gold" id="kpiDateBadge">MTD</span>
+              </div>
+              <div class="kpi-value tabular" id="kpiTotalRevenue">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill gold" id="kpiUnitsPill">0 หน่วย</span>
+                <span class="kpi-muted" id="kpiAvgTicket">เฉลี่ย ฿0 / หน่วย</span>
+              </div>
+              <div class="kpi-compare-line tabular" id="kpiTotalDelta">เทียบช่วงก่อนหน้า: —</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label" data-i18n="kpiPtRev">ยอดขาย PT</span>
+                <span class="badge badge-gold" id="kpiPtShare">0%</span>
+              </div>
+              <div class="kpi-value tabular" id="kpiPtRevenue">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill pos" id="kpiPtUnits">0 หน่วย</span>
+                <span class="kpi-muted">Personal Training &amp; Hyrox</span>
+              </div>
+              <div class="kpi-compare-line tabular" id="kpiPtDelta">เทียบช่วงก่อนหน้า: —</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label" data-i18n="kpiMbRev">ยอดขาย Membership</span>
+                <span class="badge badge-neutral" id="kpiMbShare">0%</span>
+              </div>
+              <div class="kpi-value tabular" id="kpiMbRevenue">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill pos" id="kpiMbUnits">0 หน่วย</span>
+                <span class="kpi-muted">MB 1–12 เดือน &amp; Day pass</span>
+              </div>
+              <div class="kpi-compare-line tabular" id="kpiMbDelta">เทียบช่วงก่อนหน้า: —</div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label" data-i18n="kpiTodayRev">ยอดขายวันนี้</span>
+                <span class="badge badge-emerald" id="kpiCheckinsBadge">วันนี้</span>
+              </div>
+              <div class="kpi-value tabular" id="kpiCheckinsVal">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill pos" id="kpiCheckinsSub">0 รายการ</span>
+                <span class="kpi-muted" id="kpiPtUsedSub">อัปเดตล่าสุดจาก Sheet</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Full-Width High-Detail Trend Chart (30–31 Daily Points) -->
+          <div class="card trend-hero-card">
+            <div class="card-header">
+              <div>
+                <div class="chart-title-row">
+                  <h2 class="card-title" id="trendChartTitle">แนวโน้มยอดขายรายวัน</h2>
+                  <span class="badge badge-gold tabular" id="chartActiveRangeBadge">—</span>
+                </div>
+                <p class="card-subtitle" id="chartHoverMeta">เลื่อนเมาส์บนกราฟเพื่อดูยอดขายแต่ละวัน</p>
+              </div>
+              <div class="chart-header-right">
+                <div class="chart-legend-inline">
+                  <span class="legend-chip"><span class="legend-swatch gold"></span><span id="chartCurrentLegendText">ช่วงที่ดู</span></span>
+                  <span class="legend-chip"><span class="legend-swatch dashed"></span><span id="chartCompareLegendText">ช่วงเปรียบเทียบ</span></span>
+                </div>
+                <div class="timeframe-pills" id="chartModePills">
+                  <button class="pill-btn active" data-mode="daily">วัน</button>
+                  <button class="pill-btn" data-mode="weekly">สัปดาห์</button>
+                  <button class="pill-btn" data-mode="monthly">เดือน</button>
+                </div>
+              </div>
+            </div>
+            <div class="line-chart-wrap tall" id="lineChartWrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="categoryShare">สัดส่วนรายได้ตามหมวด</h2>
+                <p class="card-subtitle">คำนวณตามตัวกรองปัจจุบัน</p>
+              </div>
+            </div>
+            <div class="allocation-wrap">
+              <div class="donut-wrap" id="donutChartWrap"></div>
+              <div class="allocation-legend" id="allocationLegend"></div>
+            </div>
+          </div>
+
+          <div class="notice-banner">
+            <span><strong>Query Result:</strong> <span id="querySummaryText">กำลังโหลดข้อมูล...</span></span>
+            <span class="tabular" id="querySummaryTotals">0 หน่วย · ฿0</span>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">ตารางวิเคราะห์ยอดขายตามช่วงเวลา (Time-Band Matrix)</h2>
+                <p class="card-subtitle" id="overviewTableSubtitle">แสดงตามตัวกรองปัจจุบัน</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>แพ็กเกจ</th>
+                    <th>หมวด</th>
+                    <th class="text-right">06–10 น.</th>
+                    <th class="text-right">10–14 น.</th>
+                    <th class="text-right">14–18 น.</th>
+                    <th class="text-right">18–22 น.</th>
+                    <th class="text-right">22–24 น.</th>
+                    <th class="text-right">รวมหน่วย</th>
+                    <th class="text-right">รวมยอด (บาท)</th>
+                  </tr>
+                </thead>
+                <tbody id="explorerTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: PACKAGES -->
+        <section id="view-packages" class="view">
+          <!-- Package Histogram Container -->
+          <div class="card histogram-card">
+            <div class="card-header">
+              <div>
+                <div class="chart-title-row">
+                  <h2 class="card-title">กราฟแจกแจงยอดขายตามแพ็กเกจ (Histogram)</h2>
+                  <span class="badge badge-gold tabular" id="pkgHistRangeBadge">—</span>
+                </div>
+                <p class="card-subtitle" id="pkgHistHoverMeta">เลื่อนเมาส์บนแท่งกราฟเพื่อดูรายละเอียดแต่ละแพ็กเกจ</p>
+              </div>
+              <div class="chart-header-right">
+                <div class="chart-legend-inline">
+                  <span class="legend-chip"><span class="legend-swatch gold"></span>PT</span>
+                  <span class="legend-chip"><span class="legend-swatch mb"></span>Membership</span>
+                </div>
+                <div class="timeframe-pills" id="pkgHistMetricPills">
+                  <button class="pill-btn active" data-metric="baht">ยอดขาย (บาท)</button>
+                  <button class="pill-btn" data-metric="units">จำนวน (หน่วย)</button>
+                </div>
+              </div>
+            </div>
+            <div class="histogram-wrap" id="pkgHistogramWrap"></div>
+          </div>
+
+          <!-- Compact Package Summary List (Always visible on mobile & desktop) -->
+          <div class="card pkg-summary-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">สรุปยอดตามแพ็กเกจ</h2>
+                <p class="card-subtitle" id="pkgSummarySubtitle">เรียงตามยอดขายสูงสุด</p>
+              </div>
+              <span class="badge badge-gold tabular" id="pkgSummaryTotalBadge">฿0</span>
+            </div>
+            <div class="pkg-summary-list" id="pkgSummaryList"></div>
+          </div>
+
+          <div class="card pkg-detail-table-card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">รายละเอียดแพ็กเกจทั้งหมดตามช่วงที่เลือก</h2>
+                <p class="card-subtitle">ดึงข้อมูลจาก Google Sheet: Gain Optima — Revenue (DATA2)</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-sort="package">แพ็กเกจ</th>
+                    <th data-sort="category">หมวดหมู่</th>
+                    <th class="text-right" data-sort="units">จำนวน (หน่วย)</th>
+                    <th class="text-right" data-sort="baht">ยอดขาย (บาท)</th>
+                    <th class="text-right" data-sort="avg">ราคาเฉลี่ย/หน่วย</th>
+                    <th class="text-right" data-sort="baht">% ของยอดรวม</th>
+                  </tr>
+                </thead>
+                <tbody id="packagesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: STAFF PERFORMANCE & ATTENDANCE (การทำงานพนักงาน) -->
+        <section id="view-staff" class="view">
+          <!-- Staff Selector Pills/Cards -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">เลือกดูข้อมูลพนักงานแต่ละคน</h2>
+                <p class="card-subtitle">คลิกชื่อพนักงานเพื่อดูยอดขาย รายชื่อลูกค้าที่ขายได้ และการเข้างานในแต่ละเดือน</p>
+              </div>
+              <span class="badge badge-gold tabular" id="staffTotalCountBadge">0 คน</span>
+            </div>
+            <div class="staff-selector-grid" id="staffSelectorGrid"></div>
+          </div>
+
+          <!-- Selected Staff KPIs -->
+          <div class="kpi-grid">
+            <div class="card kpi-card kpi-primary">
+              <div class="kpi-header">
+                <span class="kpi-label" id="staffKpiNameLabel">ยอดขายเดือนนี้</span>
+                <span class="badge badge-gold" id="staffThisMonthBadge">เดือนนี้</span>
+              </div>
+              <div class="kpi-value tabular" id="staffThisMonthRev">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill gold" id="staffThisMonthUnits">0 รายการ</span>
+                <span class="kpi-muted tabular" id="staffMoMDelta">—</span>
+              </div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">ยอดขายเดือนที่แล้ว</span>
+                <span class="badge badge-neutral" id="staffLastMonthBadge">เดือนก่อน</span>
+              </div>
+              <div class="kpi-value tabular" id="staffLastMonthRev">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill pos" id="staffLastMonthUnits">0 รายการ</span>
+                <span class="kpi-muted">ยอดปิดการขายเดือนก่อน</span>
+              </div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">ยอดขายทั้งหมดสะสม</span>
+                <span class="badge badge-gold">All-Time</span>
+              </div>
+              <div class="kpi-value tabular" id="staffAllTimeRev">฿0</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill gold" id="staffAllTimeUnits">0 รายการ</span>
+                <span class="kpi-muted" id="staffAllTimeSplit">PT 0 · MB 0</span>
+              </div>
+            </div>
+
+            <div class="card kpi-card">
+              <div class="kpi-header">
+                <span class="kpi-label">การเข้างานเดือนนี้</span>
+                <span class="badge badge-emerald" id="staffAttendMonthBadge">เดือนนี้</span>
+              </div>
+              <div class="kpi-value tabular" id="staffAttendThisMonth">0 วัน</div>
+              <div class="kpi-footer">
+                <span class="pnl-pill pos" id="staffAttendAllTime">สะสม 0 ครั้ง</span>
+                <span class="kpi-muted" id="staffAttendAvgTime">เฉลี่ย —</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Selected Staff Details: Monthly Attendance + Sales & Customers -->
+          <div class="staff-detail-grid">
+            <!-- Monthly Attendance -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="staffAttendTitle">การเข้างานในแต่ละเดือน</h2>
+                  <p class="card-subtitle">จำนวนวันที่เช็คอินเข้างานแยกตามเดือน · คลิกเดือนเพื่อดูเวลาเช็คอินรายวัน</p>
+                </div>
+              </div>
+              <div class="staff-monthly-bars" id="staffMonthlyBars"></div>
+              <div class="staff-checkin-log-wrap">
+                <div class="staff-log-header">
+                  <span class="query-label" id="staffLogMonthLabel">ประวัติเช็คอินรายวัน</span>
+                  <span class="badge badge-emerald tabular" id="staffLogCountBadge">0 วัน</span>
+                </div>
+                <div class="checkin-list compact-scroll" id="staffMonthlyCheckinLog"></div>
+              </div>
+            </div>
+
+            <!-- Sales History (Who they sold to) -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title" id="staffSalesTitle">รายการขาย &amp; รายชื่อลูกค้า</h2>
+                  <p class="card-subtitle" id="staffSalesSubtitle">แสดงชื่อลูกค้า แพ็กเกจ และยอดขาย</p>
+                </div>
+                <div class="timeframe-pills" id="staffSalesFilterPills">
+                  <button class="pill-btn active" data-period="this_month">เดือนนี้</button>
+                  <button class="pill-btn" data-period="last_month">เดือนที่แล้ว</button>
+                  <button class="pill-btn" data-period="all">ทั้งหมด</button>
+                </div>
+              </div>
+              <div class="table-wrap staff-sales-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>วันที่ / เวลา</th>
+                      <th>ชื่อลูกค้า</th>
+                      <th>แพ็กเกจ</th>
+                      <th class="text-right">ยอดขาย</th>
+                    </tr>
+                  </thead>
+                  <tbody id="staffSalesTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- All Staff Summary Comparison Table -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">ตารางสรุปการทำงานพนักงานทุกคน</h2>
+                <p class="card-subtitle">คลิกแถวพนักงานเพื่อสลับดูรายละเอียดด้านบน</p>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>พนักงาน</th>
+                    <th class="text-right">ยอดขายเดือนนี้</th>
+                    <th class="text-right">ยอดขายเดือนที่แล้ว</th>
+                    <th class="text-right">ยอดขายทั้งหมด</th>
+                    <th class="text-right">เข้างานเดือนนี้</th>
+                    <th class="text-right">เข้างานเดือนที่แล้ว</th>
+                  </tr>
+                </thead>
+                <tbody id="allStaffSummaryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Mobile Bottom Scroll Spacer -->
+        <div class="mobile-bottom-spacer" aria-hidden="true"></div>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation (3 tabs: ภาพรวม · แพ็กเกจ · พนักงาน) -->
+    <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button class="mobile-nav-item active" data-view="overview">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <rect x="3" y="3" width="7" height="9" rx="1.5" />
+          <rect x="14" y="3" width="7" height="5" rx="1.5" />
+          <rect x="14" y="12" width="7" height="9" rx="1.5" />
+          <rect x="3" y="16" width="7" height="5" rx="1.5" />
+        </svg>
+        <span>ภาพรวม</span>
+      </button>
+      <button class="mobile-nav-item" data-view="packages">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M3 7h18M3 12h18M3 17h18" stroke-linecap="round" />
+        </svg>
+        <span>แพ็กเกจ</span>
+      </button>
+      <button class="mobile-nav-item" data-view="staff">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="9" cy="7" r="4" />
+        </svg>
+        <span>พนักงาน</span>
+      </button>
+    </nav>
+
+    <!-- Popup Modal: Today's Sales Itemized Breakdown -->
+    <div class="modal-overlay hidden" id="todaySalesModal" role="dialog" aria-modal="true" aria-labelledby="todayModalTitle">
+      <div class="modal-sheet">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title" id="todayModalTitle">รายการแจกแจงยอดขายวันนี้</h3>
+            <p class="card-subtitle" id="todayModalSubtitle">—</p>
+          </div>
+          <button type="button" class="icon-btn" id="closeTodaySalesModalBtn" aria-label="ปิดหน้าต่าง">✕</button>
+        </div>
+        <div class="modal-body" id="todayModalBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

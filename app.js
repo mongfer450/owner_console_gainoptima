@@ -1,0 +1,1888 @@
+// Gain Optima Owner Console — Live Data from Google Sheets (Revenue + Staff Check-in)
+let ALL_TRANSACTIONS = [];
+let ALL_STAFF_CHECKINS = [];
+let SHEET_META = { source: "Gain Optima — Revenue (DATA2)", syncedAt: "", totalRows: 0 };
+
+function getTodayISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getMonthStartISO() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  return `${y}-${m}-01`;
+}
+
+function shiftDateISO(isoDate, deltaDays) {
+  const dt = new Date(isoDate + "T12:00:00");
+  dt.setDate(dt.getDate() + deltaDays);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+const STORAGE_KEY_TARGET = "gainOptima_monthlyTarget_v1";
+
+function loadSavedTarget() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_TARGET);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        amount: Number.isFinite(Number(parsed.amount)) && Number(parsed.amount) >= 0 ? Number(parsed.amount) : 1500000,
+        ptPct: Number.isFinite(Number(parsed.ptPct)) ? Math.min(100, Math.max(0, Number(parsed.ptPct))) : 70
+      };
+    }
+  } catch (_) {}
+  return { amount: 1500000, ptPct: 70 };
+}
+
+function saveTargetState() {
+  try {
+    localStorage.setItem(STORAGE_KEY_TARGET, JSON.stringify({ amount: state.targetAmount, ptPct: state.targetPtPct }));
+  } catch (_) {}
+}
+
+const savedTarget = loadSavedTarget();
+
+const state = {
+  view: "overview",
+  theme: "light",
+  privacy: false,
+  lang: "th",
+  chartMode: "daily",
+  sortKey: "baht",
+  sortDir: "desc",
+  salesDate: getTodayISO(),
+  checkinDate: getTodayISO(),
+  targetAmount: savedTarget.amount,
+  targetPtPct: savedTarget.ptPct,
+  timeframe: "month",
+  pkgHistMetric: "baht",
+  selectedStaff: "",
+  staffSalesPeriod: "this_month",
+  staffAttendMonth: getTodayISO().slice(0, 7),
+  compareEnabled: true,
+  compareCustom: false,
+  compareStartDate: "",
+  compareEndDate: "",
+  query: {
+    startDate: getMonthStartISO(),
+    endDate: getTodayISO(),
+    category: "ALL",
+    timeBand: "ALL",
+    preset: ""
+  }
+};
+
+const I18N = {
+  th: {
+    navOverview: "ภาพรวมธุรกิจ",
+    navExplorer: "วิเคราะห์ยอดขาย",
+    navPackages: "ยอดขายรายแพ็กเกจ",
+    navStaff: "การทำงานพนักงาน",
+    verifiedLabel: "Google Sheet Synced",
+    fromDate: "ตั้งแต่วันที่",
+    toDate: "ถึงวันที่",
+    category: "หมวดหมู่",
+    timeBand: "ช่วงเวลาที่ซื้อ",
+    reset: "รีเซ็ต",
+    quickQueries: "หมวดด่วน:",
+    kpiRevenue: "ยอดขายรวม (รวม VAT)",
+    kpiPtRev: "ยอดขาย PT",
+    kpiMbRev: "ยอดขาย Membership",
+    kpiTodayRev: "ยอดขายวันนี้",
+    categoryShare: "สัดส่วนรายได้ตามหมวด"
+  },
+  en: {
+    navOverview: "Business Overview",
+    navExplorer: "Sales Analytics",
+    navPackages: "Package Sales",
+    navStaff: "Staff Performance",
+    verifiedLabel: "Google Sheet Synced",
+    fromDate: "From Date",
+    toDate: "To Date",
+    category: "Category",
+    timeBand: "Time Band",
+    reset: "Reset",
+    quickQueries: "Quick Filter:",
+    kpiRevenue: "Total Revenue (incl. VAT)",
+    kpiPtRev: "PT Revenue",
+    kpiMbRev: "Membership Revenue",
+    kpiTodayRev: "Today's Revenue",
+    categoryShare: "Revenue by Category"
+  }
+};
+
+function fmtTHB(n) {
+  if (state.privacy) return "฿•••,•••";
+  return "฿" + Math.round(n).toLocaleString("en-US");
+}
+
+function fmtNum(n) {
+  if (state.privacy) return "•••";
+  return Math.round(n).toLocaleString("en-US");
+}
+
+function matchesNonDateFilters(tx) {
+  const { category, timeBand } = state.query;
+  if (category !== "ALL" && tx.category !== category) return false;
+  if (timeBand !== "ALL" && tx.timeBand !== timeBand) return false;
+  return true;
+}
+
+function getFilteredTransactions() {
+  const { startDate, endDate } = state.query;
+  return ALL_TRANSACTIONS.filter((tx) => {
+    if (startDate && tx.date < startDate) return false;
+    if (endDate && tx.date > endDate) return false;
+    return matchesNonDateFilters(tx);
+  });
+}
+
+function getCurrentMonthTransactionsRaw() {
+  const start = getMonthStartISO();
+  const today = getTodayISO();
+  return ALL_TRANSACTIONS.filter((tx) => tx.date >= start && tx.date <= today);
+}
+
+function aggregatePackages(txList) {
+  const map = new Map();
+  txList.forEach((tx) => {
+    const key = `${tx.package}__${tx.category}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        package: tx.package,
+        category: tx.category,
+        qUnits: 0,
+        qBaht: 0,
+        b00_06: [0, 0],
+        b06_10: [0, 0],
+        b10_14: [0, 0],
+        b14_18: [0, 0],
+        b18_22: [0, 0],
+        b22_24: [0, 0]
+      });
+    }
+    const row = map.get(key);
+    row.qUnits += 1;
+    row.qBaht += tx.amount;
+    if (row[tx.timeBand]) {
+      row[tx.timeBand][0] += 1;
+      row[tx.timeBand][1] += tx.amount;
+    }
+  });
+
+  return Array.from(map.values())
+    .map((r) => ({ ...r, avg: r.qUnits > 0 ? r.qBaht / r.qUnits : 0 }))
+    .sort((a, b) => {
+      const k = state.sortKey === "units" ? "qUnits" : state.sortKey === "baht" ? "qBaht" : state.sortKey;
+      const va = a[k] ?? 0;
+      const vb = b[k] ?? 0;
+      if (typeof va === "string") return state.sortDir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
+      return state.sortDir === "asc" ? va - vb : vb - va;
+    });
+}
+
+function aggregateByDay(txList, rangeStart = state.query.startDate, rangeEnd = state.query.endDate) {
+  const map = new Map();
+  if (rangeStart && rangeEnd) {
+    const s = new Date(rangeStart + "T00:00:00");
+    const e = new Date(rangeEnd + "T00:00:00");
+    const diffDays = Math.round((e - s) / 86400000);
+    if (diffDays >= 0 && diffDays <= 62) {
+      for (let i = 0; i <= diffDays; i++) {
+        const cur = new Date(s.getTime() + i * 86400000);
+        const iso = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, "0")}-${String(cur.getDate()).padStart(2, "0")}`;
+        map.set(iso, { date: iso, units: 0, baht: 0 });
+      }
+    }
+  }
+  txList.forEach((tx) => {
+    if (!map.has(tx.date)) map.set(tx.date, { date: tx.date, units: 0, baht: 0 });
+    const d = map.get(tx.date);
+    d.units += 1;
+    d.baht += tx.amount;
+  });
+  return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/* ==================== VIEW 1: BUSINESS OVERVIEW ==================== */
+function renderTodaySalesCard() {
+  const today = getTodayISO();
+  const targetDate = state.salesDate || today;
+  const rows = ALL_TRANSACTIONS.filter((tx) => tx.date === targetDate).reverse();
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+  const ptRows = rows.filter((r) => r.category === "PT");
+  const mbTotal = mbRows.reduce((s, r) => s + r.amount, 0);
+  const ptTotal = ptRows.reduce((s, r) => s + r.amount, 0);
+
+  document.getElementById("todaySalesTitle").textContent =
+    targetDate === today ? "ข้อมูลยอดขายวันนี้" : "ข้อมูลยอดขายรายวัน";
+  document.getElementById("todaySalesSubtitle").textContent = `วันที่ ${targetDate} · แตะสรุปเพื่อดูรายการแจกแจง`;
+  document.getElementById("todaySalesCountBadge").textContent = `${rows.length} รายการ`;
+  document.getElementById("todaySalesTotalBadge").textContent = fmtTHB(total);
+
+  document.getElementById("todaySumTotal").textContent = fmtTHB(total);
+  document.getElementById("todaySumTotalUnits").textContent = `${rows.length} รายการ`;
+  document.getElementById("todaySumMb").textContent = fmtTHB(mbTotal);
+  document.getElementById("todaySumMbUnits").textContent = `${mbRows.length} รายการ`;
+  document.getElementById("todaySumPt").textContent = fmtTHB(ptTotal);
+  document.getElementById("todaySumPtUnits").textContent = `${ptRows.length} รายการ`;
+
+  const nextBtn = document.getElementById("salesNextDayBtn");
+  if (nextBtn) nextBtn.disabled = targetDate >= today;
+
+  const tbody = document.getElementById("todaySalesTableBody");
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:22px">ไม่มีรายการขายในวันที่ ${targetDate}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows
+    .map((r) => {
+      const initial = r.staff.trim().charAt(0) || "S";
+      const customerText = state.privacy ? "คุณ••••••" : r.customer;
+      return `
+        <tr>
+          <td>
+            <div class="pkg-cell-main">
+              <span style="font-weight:600">${r.package}</span>
+              <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span>
+              <span class="pkg-time">${r.time} น.</span>
+            </div>
+          </td>
+          <td class="text-right tabular" style="font-weight:700;color:var(--gold)">${fmtTHB(r.amount)}</td>
+          <td>
+            <span class="staff-pill">
+              <span class="staff-avatar">${initial}</span>
+              <span>${r.staff}</span>
+            </span>
+          </td>
+          <td style="font-weight:500">${customerText}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function openTodaySalesModal() {
+  const today = getTodayISO();
+  const targetDate = state.salesDate || today;
+  const rows = ALL_TRANSACTIONS.filter((tx) => tx.date === targetDate).reverse();
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+
+  document.getElementById("todayModalTitle").textContent =
+    targetDate === today ? "รายการแจกแจงยอดขายวันนี้" : `รายการแจกแจงยอดขาย (${targetDate})`;
+  document.getElementById("todayModalSubtitle").textContent = `${targetDate} · ${rows.length} รายการ · รวม ${fmtTHB(total)}`;
+
+  const body = document.getElementById("todayModalBody");
+  if (!rows.length) {
+    body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในวันที่ ${targetDate}</div>`;
+  } else {
+    body.innerHTML = rows
+      .map((r) => {
+        const cust = state.privacy ? "คุณ••••••" : r.customer;
+        return `
+          <div class="modal-tx-card">
+            <div class="modal-tx-top">
+              <div class="pkg-cell-main">
+                <span style="font-weight:700">${r.package}</span>
+                <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span>
+              </div>
+              <span class="tabular" style="font-weight:700;color:var(--gold);font-size:14px">${fmtTHB(r.amount)}</span>
+            </div>
+            <div class="modal-tx-meta">
+              <span>ลูกค้า: <strong>${cust}</strong></span>
+              <span>พนักงาน: <strong>${r.staff}</strong> · ${r.time} น.</span>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  document.getElementById("todaySalesModal").classList.remove("hidden");
+}
+
+function closeTodaySalesModal() {
+  document.getElementById("todaySalesModal").classList.add("hidden");
+}
+
+function renderBusinessOverview() {
+  const today = getTodayISO();
+  const monthStart = getMonthStartISO();
+
+  // 1. Daily Sales (Default today, selectable by date/arrows)
+  renderTodaySalesCard();
+
+  // 2. Staff Check-ins (Default today, selectable by date/arrows)
+  renderStaffCheckins();
+
+  // 3. Current Month Revenue Overview (Total, MB, PT + Pie Chart + %)
+  const mtdTx = getCurrentMonthTransactionsRaw();
+  const mtdTotal = mtdTx.reduce((s, t) => s + t.amount, 0);
+  const mtdMbTx = mtdTx.filter((t) => t.category === "สมาชิก (MB)");
+  const mtdPtTx = mtdTx.filter((t) => t.category === "PT");
+  const mtdMb = mtdMbTx.reduce((s, t) => s + t.amount, 0);
+  const mtdPt = mtdPtTx.reduce((s, t) => s + t.amount, 0);
+  const mbPct = mtdTotal > 0 ? (mtdMb / mtdTotal) * 100 : 0;
+  const ptPct = mtdTotal > 0 ? (mtdPt / mtdTotal) * 100 : 0;
+
+  document.getElementById("bizMtdSubtitle").textContent = `ช่วง ${monthStart} ถึง ${today} · แยกสัดส่วน MB และ PT เป็น Pie Chart และ %`;
+  document.getElementById("bizMtdDateBadge").textContent = `${monthStart.slice(5)} → ${today.slice(5)}`;
+  document.getElementById("bizMtdTotal").textContent = fmtTHB(mtdTotal);
+  document.getElementById("bizMtdTotalUnits").textContent = `${fmtNum(mtdTx.length)} รายการ`;
+
+  document.getElementById("bizMtdMb").textContent = fmtTHB(mtdMb);
+  document.getElementById("bizMtdMbUnits").textContent = `${fmtNum(mtdMbTx.length)} รายการ`;
+  document.getElementById("bizMtdMbPct").textContent = `${mbPct.toFixed(1)}%`;
+
+  document.getElementById("bizMtdPt").textContent = fmtTHB(mtdPt);
+  document.getElementById("bizMtdPtUnits").textContent = `${fmtNum(mtdPtTx.length)} รายการ`;
+  document.getElementById("bizMtdPtPct").textContent = `${ptPct.toFixed(1)}%`;
+
+  renderBusinessPieChart(mtdPt, ptPct, mtdMb, mbPct);
+  renderTargetPlanner(mtdTotal, mtdMb, mtdPt);
+}
+
+function getTargetStatusClass(pct) {
+  if (pct >= 100) return "status-green";
+  if (pct >= 70) return "status-yellow";
+  return "status-red";
+}
+
+function applyMetricTarget(prefix, actual, target, daysLeft) {
+  const pct = target > 0 ? (actual / target) * 100 : actual > 0 ? 100 : 0;
+  const cls = getTargetStatusClass(pct);
+
+  const pctEl = document.getElementById(`${prefix}TargetPct`);
+  const fillEl = document.getElementById(`${prefix}ProgressFill`);
+  const gapEl = document.getElementById(`${prefix}TargetGap`);
+
+  pctEl.textContent = `${pct.toFixed(0)}%`;
+  pctEl.className = `status-badge tabular ${cls}`;
+
+  fillEl.style.width = `${Math.min(100, pct)}%`;
+  fillEl.className = `mini-progress-fill ${cls}`;
+
+  gapEl.className = `target-status-line tabular ${cls}`;
+  if (actual >= target) {
+    gapEl.textContent = `ผ่านเป้าแล้ว (+${fmtTHB(actual - target)})`;
+  } else {
+    const gap = target - actual;
+    const perDay = gap / daysLeft;
+    gapEl.textContent = `ขาดอีก ${fmtTHB(gap)} (${fmtTHB(perDay)}/วัน)`;
+  }
+}
+
+function renderTargetPlanner(mtdTotal, mtdMb, mtdPt) {
+  const target = Math.max(0, Number(state.targetAmount) || 0);
+  const ptPct = Math.min(100, Math.max(0, Number(state.targetPtPct) || 0));
+  const mbPct = 100 - ptPct;
+
+  const now = new Date();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysLeft = Math.max(1, daysInMonth - now.getDate());
+  document.getElementById("targetDaysLeftLabel").textContent = `เหลือ ${daysLeft} วัน`;
+
+  const mbTarget = target * (mbPct / 100);
+  const ptTarget = target * (ptPct / 100);
+
+  document.getElementById("totalTargetAmt").textContent = fmtTHB(target);
+  document.getElementById("mbTargetAmt").textContent = fmtTHB(mbTarget);
+  document.getElementById("ptTargetAmt").textContent = fmtTHB(ptTarget);
+
+  applyMetricTarget("total", mtdTotal, target, daysLeft);
+  applyMetricTarget("mb", mtdMb, mbTarget, daysLeft);
+  applyMetricTarget("pt", mtdPt, ptTarget, daysLeft);
+}
+
+function renderStaffCheckins() {
+  const today = getTodayISO();
+  const targetDate = state.checkinDate || today;
+  const rows = ALL_STAFF_CHECKINS.filter((c) => c.date === targetDate);
+
+  document.getElementById("staffCheckinTitle").textContent =
+    targetDate === today ? "พนักงานเช็คอินวันนี้" : "พนักงานเช็คอิน";
+  document.getElementById("staffCheckinSubtitle").textContent = `วันที่ ${targetDate} · จาก Google Sheet เช็คชื่อเข้างาน`;
+  document.getElementById("staffCheckinCountBadge").textContent = `${rows.length} คน`;
+  const nextChkBtn = document.getElementById("checkinNextDayBtn");
+  if (nextChkBtn) nextChkBtn.disabled = targetDate >= today;
+
+  const checkinWrap = document.getElementById("staffCheckinList");
+  if (!rows.length) {
+    checkinWrap.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted)">ไม่พบข้อมูลพนักงานเช็คอินในวันที่ ${targetDate}</div>`;
+    return;
+  }
+
+  checkinWrap.innerHTML = rows
+    .map((c) => {
+      const initial = c.staff.trim().charAt(0) || "P";
+      return `
+        <div class="checkin-row">
+          <div class="checkin-left">
+            <span class="checkin-avatar">${initial}</span>
+            <span class="checkin-name">${c.staff}</span>
+          </div>
+          <span class="checkin-time">${c.time} น.</span>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function buildPieSlicePath(cx, cy, r, startAngle, endAngle) {
+  const start = polarToCartesian(cx, cy, r, endAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle);
+  const largeArc = endAngle - startAngle <= 180 ? "0" : "1";
+  return `M ${cx} ${cy} L ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 0 ${end.x.toFixed(2)} ${end.y.toFixed(2)} Z`;
+}
+
+function renderBusinessPieChart(ptVal, ptPct, mbVal, mbPct) {
+  const wrap = document.getElementById("bizPieChartWrap");
+  const legend = document.getElementById("bizPieLegend");
+
+  const ptColor = "#d4af37";
+  const mbColor = state.theme === "light" ? "#111111" : "#f4f4f5";
+  const ptTextColor = "#111111";
+  const mbTextColor = state.theme === "light" ? "#ffffff" : "#111111";
+
+  const cx = 85;
+  const cy = 85;
+  const r = 78;
+
+  let svgInner = "";
+  if (ptVal + mbVal <= 0) {
+    svgInner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--border)" />`;
+  } else if (ptPct >= 99.9) {
+    svgInner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${ptColor}" />`;
+  } else if (mbPct >= 99.9) {
+    svgInner = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${mbColor}" />`;
+  } else {
+    const ptAngle = (ptPct / 100) * 360;
+    const ptPath = buildPieSlicePath(cx, cy, r, 0, ptAngle);
+    const mbPath = buildPieSlicePath(cx, cy, r, ptAngle, 360);
+    const ptMid = polarToCartesian(cx, cy, r * 0.56, ptAngle / 2);
+    const mbMid = polarToCartesian(cx, cy, r * 0.56, ptAngle + (360 - ptAngle) / 2);
+
+    svgInner = `
+      <path d="${ptPath}" fill="${ptColor}" stroke="var(--bg-surface)" stroke-width="2" />
+      <path d="${mbPath}" fill="${mbColor}" stroke="var(--bg-surface)" stroke-width="2" />
+      ${ptPct >= 10 ? `<text x="${ptMid.x.toFixed(1)}" y="${ptMid.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${ptTextColor}" font-size="12" font-weight="700" font-family="var(--font-mono)">${ptPct.toFixed(1)}%</text>` : ""}
+      ${mbPct >= 10 ? `<text x="${mbMid.x.toFixed(1)}" y="${mbMid.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${mbTextColor}" font-size="12" font-weight="700" font-family="var(--font-mono)">${mbPct.toFixed(1)}%</text>` : ""}
+    `;
+  }
+
+  wrap.innerHTML = `<svg viewBox="0 0 170 170">${svgInner}</svg>`;
+
+  legend.innerHTML = `
+    <div class="pie-legend-row">
+      <div class="pie-legend-top">
+        <div class="legend-left">
+          <span class="legend-dot" style="background:${ptColor}"></span>
+          <span>PT (Personal Training)</span>
+        </div>
+        <span class="tabular" style="color:var(--gold)">${ptPct.toFixed(1)}%</span>
+      </div>
+      <div class="pie-legend-val tabular">${fmtTHB(ptVal)}</div>
+    </div>
+    <div class="pie-legend-row">
+      <div class="pie-legend-top">
+        <div class="legend-left">
+          <span class="legend-dot" style="background:${mbColor};border:1px solid var(--border)"></span>
+          <span>MB (Membership)</span>
+        </div>
+        <span class="tabular">${mbPct.toFixed(1)}%</span>
+      </div>
+      <div class="pie-legend-val tabular">${fmtTHB(mbVal)}</div>
+    </div>
+  `;
+}
+
+/* ==================== VIEW 2 & 3: SALES ANALYTICS & PERIOD COMPARISON ==================== */
+function shiftMonthISO(isoDate, deltaMonths) {
+  const dt = new Date(isoDate + "T12:00:00");
+  const targetDay = dt.getDate();
+  dt.setDate(1);
+  dt.setMonth(dt.getMonth() + deltaMonths);
+  const maxDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+  dt.setDate(Math.min(targetDay, maxDay));
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getPreviousPeriodRange() {
+  const { startDate, endDate } = state.query;
+  if (!startDate || !endDate) return null;
+
+  if (state.compareCustom && state.compareStartDate && state.compareEndDate) {
+    return {
+      startDate: state.compareStartDate,
+      endDate: state.compareEndDate,
+      label: "เทียบช่วงที่กำหนดเอง"
+    };
+  }
+
+  if (state.timeframe === "day") {
+    const prev = shiftDateISO(startDate, -1);
+    return { startDate: prev, endDate: prev, label: "เทียบวันก่อนหน้า" };
+  }
+  if (state.timeframe === "week") {
+    return {
+      startDate: shiftDateISO(startDate, -7),
+      endDate: shiftDateISO(startDate, -1),
+      label: "เทียบสัปดาห์ก่อนหน้า"
+    };
+  }
+  if (state.timeframe === "month") {
+    return {
+      startDate: shiftMonthISO(startDate, -1),
+      endDate: shiftMonthISO(endDate, -1),
+      label: "เทียบเดือนก่อนหน้า (ช่วงวันเดียวกัน)"
+    };
+  }
+  if (state.timeframe === "year") {
+    return {
+      startDate: shiftMonthISO(startDate, -12),
+      endDate: shiftMonthISO(endDate, -12),
+      label: "เทียบปีก่อนหน้า"
+    };
+  }
+  // Custom range: compare against immediately preceding range of identical length
+  const s = new Date(startDate + "T12:00:00");
+  const e = new Date(endDate + "T12:00:00");
+  const spanDays = Math.max(1, Math.round((e - s) / 86400000) + 1);
+  return {
+    startDate: shiftDateISO(startDate, -spanDays),
+    endDate: shiftDateISO(startDate, -1),
+    label: `เทียบ ${spanDays} วันก่อนหน้า`
+  };
+}
+
+function aggregateByWeek(txList) {
+  const map = new Map();
+  txList.forEach((tx) => {
+    const dt = new Date(tx.date + "T12:00:00");
+    const dayOfWeek = dt.getDay(); // 0=Sun..6=Sat
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    dt.setDate(dt.getDate() + diffToMon);
+    const weekStart = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    if (!map.has(weekStart)) map.set(weekStart, { weekStart, label: `สัปดาห์ ${weekStart.slice(5)}`, units: 0, baht: 0 });
+    const row = map.get(weekStart);
+    row.units += 1;
+    row.baht += tx.amount;
+  });
+  return Array.from(map.values()).sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+}
+
+function getPreviousTransactions(prevRange) {
+  if (!prevRange) return [];
+  return ALL_TRANSACTIONS.filter((tx) => {
+    if (tx.date < prevRange.startDate || tx.date > prevRange.endDate) return false;
+    return matchesNonDateFilters(tx);
+  });
+}
+
+function aggregateByMonth(txList) {
+  const map = new Map();
+  txList.forEach((tx) => {
+    const ym = tx.date.slice(0, 7);
+    if (!map.has(ym)) map.set(ym, { ym, label: ym, units: 0, baht: 0 });
+    const row = map.get(ym);
+    row.units += 1;
+    row.baht += tx.amount;
+  });
+  return Array.from(map.values()).sort((a, b) => a.ym.localeCompare(b.ym));
+}
+
+function formatThaiDateShort(iso) {
+  if (!iso) return "—";
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${THAI_MONTHS_SHORT[(m || 1) - 1]} ${y}`;
+}
+
+function formatThaiRange(startIso, endIso) {
+  if (!startIso && !endIso) return "—";
+  if (!endIso || startIso === endIso) return formatThaiDateShort(startIso || endIso);
+  const [sy, sm, sd] = startIso.split("-").map(Number);
+  const [ey, em, ed] = endIso.split("-").map(Number);
+  if (sy === ey && sm === em) {
+    return `${sd}–${ed} ${THAI_MONTHS_SHORT[sm - 1]} ${sy}`;
+  }
+  return `${formatThaiDateShort(startIso)} – ${formatThaiDateShort(endIso)}`;
+}
+
+function formatDeltaHtml(curr, prev) {
+  if (!state.compareEnabled) return "";
+  if (prev <= 0 && curr <= 0) return `เทียบช่วงก่อนหน้า: ${fmtTHB(0)} (0.0%)`;
+  if (prev <= 0) return `<span class="delta-up">▲ ใหม่</span> · ช่วงก่อนหน้า ${fmtTHB(0)}`;
+  const diff = curr - prev;
+  const pct = (diff / prev) * 100;
+  const isUp = diff >= 0;
+  const cls = isUp ? "delta-up" : "delta-down";
+  const sign = isUp ? "+" : "";
+  const arrow = isUp ? "▲" : "▼";
+  return `<span class="${cls}">${arrow} ${sign}${pct.toFixed(1)}% (${sign}${fmtTHB(diff)})</span> · ก่อนหน้า ${fmtTHB(prev)}`;
+}
+
+function renderKPIs(txList, prevTxList, prevRange, pkgs) {
+  const totalBaht = txList.reduce((s, t) => s + t.amount, 0);
+  const totalUnits = txList.length;
+
+  const ptTx = txList.filter((t) => t.category === "PT");
+  const mbTx = txList.filter((t) => t.category === "สมาชิก (MB)");
+  const ptBaht = ptTx.reduce((s, t) => s + t.amount, 0);
+  const mbBaht = mbTx.reduce((s, t) => s + t.amount, 0);
+
+  const prevTotal = prevTxList.reduce((s, t) => s + t.amount, 0);
+  const prevPt = prevTxList.filter((t) => t.category === "PT").reduce((s, t) => s + t.amount, 0);
+  const prevMb = prevTxList.filter((t) => t.category === "สมาชิก (MB)").reduce((s, t) => s + t.amount, 0);
+
+  const avgTicket = totalUnits > 0 ? totalBaht / totalUnits : 0;
+  const ptShare = totalBaht > 0 ? (ptBaht / totalBaht) * 100 : 0;
+  const mbShare = totalBaht > 0 ? (mbBaht / totalBaht) * 100 : 0;
+
+  const today = getTodayISO();
+  const todayTx = ALL_TRANSACTIONS.filter((t) => t.date === today);
+  const todayBaht = todayTx.reduce((s, t) => s + t.amount, 0);
+
+  // Comparison banner
+  const banner = document.getElementById("compareBanner");
+  banner.classList.toggle("hidden", !state.compareEnabled || !prevRange);
+  if (state.compareEnabled && prevRange) {
+    document.getElementById("compareTfBadge").textContent = prevRange.label;
+    document.getElementById("comparePeriodText").textContent =
+      `กำลังเปรียบเทียบ: ${formatThaiRange(state.query.startDate, state.query.endDate)} vs ${formatThaiRange(prevRange.startDate, prevRange.endDate)}`;
+    const cStartEl = document.getElementById("compareStartInput");
+    const cEndEl = document.getElementById("compareEndInput");
+    if (cStartEl.value !== prevRange.startDate) cStartEl.value = prevRange.startDate;
+    if (cEndEl.value !== prevRange.endDate) cEndEl.value = prevRange.endDate;
+    document.getElementById("compareAutoResetBtn").classList.toggle("hidden", !state.compareCustom);
+    document.getElementById("compareSummaryRight").innerHTML = formatDeltaHtml(totalBaht, prevTotal);
+  }
+
+  document.getElementById("kpiTotalRevenue").textContent = fmtTHB(totalBaht);
+  document.getElementById("kpiUnitsPill").textContent = `${fmtNum(totalUnits)} หน่วย`;
+  document.getElementById("kpiAvgTicket").textContent = `เฉลี่ย ${fmtTHB(avgTicket)} / หน่วย`;
+  document.getElementById("kpiDateBadge").textContent =
+    state.query.startDate === state.query.endDate
+      ? state.query.startDate
+      : `${state.query.startDate || "..."} → ${state.query.endDate || today}`;
+
+  document.getElementById("kpiPtRevenue").textContent = fmtTHB(ptBaht);
+  document.getElementById("kpiPtUnits").textContent = `${fmtNum(ptTx.length)} หน่วย`;
+  document.getElementById("kpiPtShare").textContent = `${ptShare.toFixed(1)}%`;
+
+  document.getElementById("kpiMbRevenue").textContent = fmtTHB(mbBaht);
+  document.getElementById("kpiMbUnits").textContent = `${fmtNum(mbTx.length)} หน่วย`;
+  document.getElementById("kpiMbShare").textContent = `${mbShare.toFixed(1)}%`;
+
+  const totalDeltaEl = document.getElementById("kpiTotalDelta");
+  const ptDeltaEl = document.getElementById("kpiPtDelta");
+  const mbDeltaEl = document.getElementById("kpiMbDelta");
+  [totalDeltaEl, ptDeltaEl, mbDeltaEl].forEach((el) => el.classList.toggle("hidden", !state.compareEnabled));
+  if (state.compareEnabled) {
+    totalDeltaEl.innerHTML = formatDeltaHtml(totalBaht, prevTotal);
+    ptDeltaEl.innerHTML = formatDeltaHtml(ptBaht, prevPt);
+    mbDeltaEl.innerHTML = formatDeltaHtml(mbBaht, prevMb);
+  }
+
+  document.getElementById("kpiCheckinsBadge").textContent = today;
+  document.getElementById("kpiCheckinsVal").textContent = fmtTHB(todayBaht);
+  document.getElementById("kpiCheckinsSub").textContent = `${fmtNum(todayTx.length)} รายการ`;
+  document.getElementById("kpiPtUsedSub").textContent = `จากทั้งหมด ${fmtNum(SHEET_META.totalRows)} รายการใน Sheet`;
+
+  document.getElementById("querySummaryText").textContent = `พบ ${pkgs.length} แพ็กเกจ (${fmtNum(totalUnits)} รายการ) จาก Google Sheet`;
+  document.getElementById("querySummaryTotals").textContent = `${fmtNum(totalUnits)} หน่วย · ${fmtTHB(totalBaht)}`;
+}
+
+const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+function formatThaiMonthLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return `${THAI_MONTHS_SHORT[(m || 1) - 1]} ${y}`;
+}
+
+function updatePeriodStepperUI() {
+  const today = getTodayISO();
+  const nextBtn = document.getElementById("nextPeriodBtn");
+  if (nextBtn) nextBtn.disabled = !state.query.endDate || state.query.endDate >= today;
+}
+
+function stepActivePeriod(delta) {
+  const today = getTodayISO();
+  let start = state.query.startDate || today;
+  let end = state.query.endDate || today;
+
+  if (state.timeframe === "day") {
+    let nextDay = shiftDateISO(start, delta);
+    if (nextDay > today) nextDay = today;
+    start = nextDay;
+    end = nextDay;
+  } else if (state.timeframe === "week") {
+    let nextStart = shiftDateISO(start, delta * 7);
+    let nextEnd = shiftDateISO(end, delta * 7);
+    if (nextEnd > today) {
+      nextEnd = today;
+      nextStart = shiftDateISO(today, -6);
+    }
+    start = nextStart;
+    end = nextEnd;
+  } else if (state.timeframe === "month") {
+    const [y, m] = start.slice(0, 7).split("-").map(Number);
+    const dt = new Date(y, m - 1 + delta, 1);
+    const currentYm = today.slice(0, 7);
+    const targetYm = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    if (targetYm > currentYm) return;
+    start = `${targetYm}-01`;
+    const lastDay = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+    end = targetYm === currentYm ? today : `${targetYm}-${String(lastDay).padStart(2, "0")}`;
+  } else if (state.timeframe === "year") {
+    const targetYear = Number(start.slice(0, 4)) + delta;
+    const currentYear = Number(today.slice(0, 4));
+    if (targetYear > currentYear) return;
+    start = `${targetYear}-01-01`;
+    end = targetYear === currentYear ? today : `${targetYear}-12-31`;
+  } else {
+    const s = new Date(start + "T12:00:00");
+    const e = new Date(end + "T12:00:00");
+    const span = Math.max(1, Math.round((e - s) / 86400000) + 1);
+    let nextStart = shiftDateISO(start, delta * span);
+    let nextEnd = shiftDateISO(end, delta * span);
+    if (nextEnd > today) {
+      nextEnd = today;
+      nextStart = shiftDateISO(today, -(span - 1));
+    }
+    start = nextStart;
+    end = nextEnd;
+  }
+
+  state.compareCustom = false;
+  state.query.startDate = start;
+  state.query.endDate = end;
+  document.getElementById("startDateInput").value = start;
+  document.getElementById("endDateInput").value = end;
+  renderAll();
+}
+
+function renderLineChart(txList, prevTxList) {
+  const wrap = document.getElementById("lineChartWrap");
+  const meta = document.getElementById("chartHoverMeta");
+  const titleEl = document.getElementById("trendChartTitle");
+  const rangeBadge = document.getElementById("chartActiveRangeBadge");
+
+  const rangeText =
+    state.query.startDate === state.query.endDate
+      ? state.query.startDate
+      : `${state.query.startDate || "..."} → ${state.query.endDate || getTodayISO()}`;
+  if (rangeBadge) rangeBadge.textContent = rangeText;
+
+  const prevRange = getPreviousPeriodRange();
+  const currLegendEl = document.getElementById("chartCurrentLegendText");
+  const compLegendEl = document.getElementById("chartCompareLegendText");
+  const currThaiRange = formatThaiRange(state.query.startDate, state.query.endDate);
+  const prevThaiRange = prevRange ? formatThaiRange(prevRange.startDate, prevRange.endDate) : "—";
+  if (currLegendEl) currLegendEl.textContent = `ช่วงที่ดู (${currThaiRange})`;
+  if (compLegendEl) compLegendEl.textContent = `เทียบกับ (${prevThaiRange})`;
+  let points = [];
+  let prevPoints = [];
+  let isFullMonth31 = false;
+
+  if (state.chartMode === "weekly") {
+    points = aggregateByWeek(txList).map((w) => ({ label: w.label.replace("สัปดาห์ ", "W "), fullLabel: w.label, value: w.baht, units: w.units, active: true }));
+    prevPoints = aggregateByWeek(prevTxList || []).map((w) => ({ label: w.label, value: w.baht, units: w.units }));
+    titleEl.textContent = "แนวโน้มยอดขายรายสัปดาห์";
+  } else if (state.chartMode === "monthly") {
+    points = aggregateByMonth(txList).map((m) => ({ label: formatThaiMonthLabel(m.label), fullLabel: formatThaiMonthLabel(m.label), value: m.baht, units: m.units, active: true }));
+    prevPoints = aggregateByMonth(prevTxList || []).map((m) => ({ label: formatThaiMonthLabel(m.label), value: m.baht, units: m.units }));
+    titleEl.textContent = "แนวโน้มยอดขายรายเดือน";
+  } else {
+    const startYm = (state.query.startDate || "").slice(0, 7);
+    const endYm = (state.query.endDate || "").slice(0, 7);
+    if (startYm && startYm === endYm) {
+      // Plot full 30–31 day scale for the selected month!
+      isFullMonth31 = true;
+      const [yy, mm] = startYm.split("-").map(Number);
+      const daysInMonth = new Date(yy, mm, 0).getDate();
+      const byDayMap = new Map();
+      txList.forEach((tx) => {
+        const d = Number(tx.date.slice(8, 10));
+        if (!byDayMap.has(d)) byDayMap.set(d, { baht: 0, units: 0 });
+        const slot = byDayMap.get(d);
+        slot.baht += tx.amount;
+        slot.units += 1;
+      });
+      const endDayNum = Number(state.query.endDate.slice(8, 10));
+      const startDayNum = Number(state.query.startDate.slice(8, 10));
+      points = Array.from({ length: daysInMonth }, (_, i) => {
+        const dayNum = i + 1;
+        const iso = `${startYm}-${String(dayNum).padStart(2, "0")}`;
+        const slot = byDayMap.get(dayNum) || { baht: 0, units: 0 };
+        return {
+          label: String(dayNum),
+          fullLabel: `${dayNum} ${formatThaiMonthLabel(startYm)}`,
+          iso,
+          value: slot.baht,
+          units: slot.units,
+          active: dayNum >= startDayNum && dayNum <= endDayNum
+        };
+      });
+
+      // Align previous period by day-of-month (1..daysInMonth)
+      const prevByDay = new Map();
+      (prevTxList || []).forEach((tx) => {
+        const d = Number(tx.date.slice(8, 10));
+        if (!prevByDay.has(d)) prevByDay.set(d, { baht: 0, units: 0 });
+        const slot = prevByDay.get(d);
+        slot.baht += tx.amount;
+        slot.units += 1;
+      });
+      prevPoints = Array.from({ length: daysInMonth }, (_, i) => {
+        const dayNum = i + 1;
+        const slot = prevByDay.get(dayNum) || { baht: 0, units: 0 };
+        return { label: String(dayNum), value: slot.baht, units: slot.units };
+      });
+      titleEl.textContent = `แนวโน้มยอดขายรายวัน · ${formatThaiMonthLabel(startYm)} (${daysInMonth} วัน)`;
+    } else {
+      points = aggregateByDay(txList, state.query.startDate, state.query.endDate).map((d) => ({
+        label: d.date.slice(5),
+        fullLabel: d.date,
+        value: d.baht,
+        units: d.units,
+        active: true
+      }));
+      prevPoints = prevRange
+        ? aggregateByDay(prevTxList || [], prevRange.startDate, prevRange.endDate).map((d) => ({ label: d.date.slice(5), value: d.baht, units: d.units }))
+        : [];
+      titleEl.textContent = "แนวโน้มยอดขายรายวัน";
+    }
+  }
+
+  if (!points.length) {
+    wrap.innerHTML = `<div style="padding:48px;text-align:center;color:var(--text-muted)">ไม่พบข้อมูลในช่วงที่เลือก</div>`;
+    return;
+  }
+
+  const w = 1000;
+  const h = 280;
+  const padL = 62;
+  const padR = 20;
+  const padT = 22;
+  const padB = 34;
+
+  const activePoints = points.filter((p) => p.active);
+  const showPrevLine = state.compareEnabled && prevPoints.length > 1 && prevPoints.some((p) => p.value > 0);
+  const allVals = showPrevLine
+    ? [...activePoints.map((p) => p.value), ...prevPoints.map((p) => p.value)]
+    : activePoints.map((p) => p.value);
+  const maxVal = Math.max(...allVals, 1000);
+
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const coords = points.map((p, i) => {
+    const x = padL + (i / Math.max(points.length - 1, 1)) * plotW;
+    const y = padT + (1 - p.value / maxVal) * plotH;
+    return { ...p, x, y, prevValue: prevPoints[i]?.value ?? 0 };
+  });
+
+  const activeCoords = coords.filter((c) => c.active);
+  const linePath = activeCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  const areaPath = activeCoords.length
+    ? `${linePath} L${activeCoords[activeCoords.length - 1].x.toFixed(1)},${h - padB} L${activeCoords[0].x.toFixed(1)},${h - padB} Z`
+    : "";
+
+  let prevLineSvg = "";
+  if (showPrevLine) {
+    const pCoords = prevPoints.map((p, i) => {
+      const x = padL + (i / Math.max(prevPoints.length - 1, 1)) * plotW;
+      const y = padT + (1 - p.value / maxVal) * plotH;
+      return { x, y };
+    });
+    const pPath = pCoords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+    prevLineSvg = `<path d="${pPath}" fill="none" stroke="var(--text-muted)" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.6" />`;
+  }
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1]
+    .map((ratio) => {
+      const y = padT + (1 - ratio) * plotH;
+      const val = Math.round(maxVal * ratio);
+      const label = val >= 1000 ? `${(val / 1000).toFixed(0)}k` : `${val}`;
+      return `
+        <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4" opacity="0.8" />
+        <text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${state.privacy ? "•••" : label}</text>
+      `;
+    })
+    .join("");
+
+  // Subtle vertical bars behind each active point for crisp daily reading
+  const barW = Math.max(6, Math.min(18, plotW / Math.max(points.length, 1) * 0.45));
+  const barsSvg = activeCoords
+    .map((c) => {
+      const bh = Math.max(0, h - padB - c.y);
+      return `<rect x="${(c.x - barW / 2).toFixed(1)}" y="${c.y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="var(--gold)" opacity="0.16" />`;
+    })
+    .join("");
+
+  // Show every single day label (1..31) when full month!
+  const step = isFullMonth31 ? 1 : Math.max(1, Math.ceil(coords.length / 12));
+  const xLabels = coords
+    .filter((_, i) => i % step === 0 || i === coords.length - 1)
+    .map(
+      (c) =>
+        `<text x="${c.x.toFixed(1)}" y="${h - 8}" text-anchor="middle" fill="${c.active ? "var(--text-secondary)" : "var(--text-muted)"}" opacity="${c.active ? "1" : "0.45"}" font-size="10.5" font-family="var(--font-mono)">${c.label}</text>`
+    )
+    .join("");
+
+  const dots = activeCoords
+    .map(
+      (c) =>
+        `<circle class="chart-dot" data-idx="${coords.indexOf(c)}" cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="4.5" fill="var(--gold-bright)" stroke="var(--bg-elevated)" stroke-width="2" style="cursor:pointer" />`
+    )
+    .join("");
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="goldAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#d4af37" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="#d4af37" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      ${gridLines}
+      ${barsSvg}
+      ${prevLineSvg}
+      ${areaPath ? `<path d="${areaPath}" fill="url(#goldAreaGrad)" />` : ""}
+      ${linePath ? `<path d="${linePath}" fill="none" stroke="var(--gold)" stroke-width="2.4" stroke-linejoin="round" />` : ""}
+      ${xLabels}
+      ${dots}
+    </svg>
+  `;
+
+  meta.textContent = showPrevLine
+    ? `กำลังเปรียบเทียบ ${currThaiRange} กับ ${prevThaiRange} · เลื่อนเมาส์บนจุดเพื่อดูรายวัน`
+    : `ช่วงที่ดู ${currThaiRange} · เลื่อนเมาส์บนจุดเพื่อดูรายละเอียด`;
+
+  wrap.querySelectorAll(".chart-dot").forEach((el) => {
+    const showMeta = () => {
+      const c = coords[Number(el.dataset.idx)];
+      const prevInfo = showPrevLine ? ` · ช่วงเทียบ ${fmtTHB(c.prevValue)}` : "";
+      meta.textContent = `${c.fullLabel}: ${fmtTHB(c.value)} (${fmtNum(c.units)} หน่วย)${prevInfo}`;
+    };
+    el.addEventListener("mouseenter", showMeta);
+    el.addEventListener("click", showMeta);
+  });
+}
+
+function renderDonutChart(pkgs) {
+  const wrap = document.getElementById("donutChartWrap");
+  const legend = document.getElementById("allocationLegend");
+
+  const groups = [
+    { label: "PT (Personal Training)", key: "PT", color: "#d4af37" },
+    { label: "สมาชิก (Membership)", key: "สมาชิก (MB)", color: state.theme === "light" ? "#111111" : "#fafafa" }
+  ];
+
+  const total = pkgs.reduce((s, r) => s + r.qBaht, 0);
+  const data = groups.map((g) => {
+    const val = pkgs.filter((r) => r.category === g.key).reduce((s, r) => s + r.qBaht, 0);
+    return { ...g, val, pct: total > 0 ? (val / total) * 100 : 0 };
+  });
+
+  const r = 56;
+  const cx = 78;
+  const cy = 78;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  const circles = data
+    .map((d) => {
+      const dash = (d.pct / 100) * circ;
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${d.color}" stroke-width="18" stroke-dasharray="${dash} ${circ - dash}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})" />`;
+      offset += dash;
+      return seg;
+    })
+    .join("");
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 156 156">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--border)" stroke-width="18" />
+      ${circles}
+      <text x="${cx}" y="${cy - 2}" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700" font-family="var(--font-mono)">${pkgs.length}</text>
+      <text x="${cx}" y="${cy + 14}" text-anchor="middle" fill="var(--text-muted)" font-size="10">แพ็กเกจ</text>
+    </svg>
+  `;
+
+  legend.innerHTML = data
+    .map(
+      (d) => `
+      <div class="legend-item">
+        <div class="legend-left">
+          <span class="legend-dot" style="background:${d.color};border:1px solid var(--border)"></span>
+          <span>${d.label}</span>
+        </div>
+        <div class="tabular" style="font-weight:600">${d.pct.toFixed(1)}% · ${fmtTHB(d.val)}</div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+function renderTables(pkgs) {
+  const totalBaht = pkgs.reduce((s, r) => s + r.qBaht, 0);
+  document.getElementById("overviewTableSubtitle").textContent = `แสดง ${pkgs.length} แพ็กเกจตามช่วงที่เลือก`;
+
+  const rowHtml = (r) => {
+    const share = totalBaht > 0 ? (r.qBaht / totalBaht) * 100 : 0;
+    return `
+      <tr>
+        <td style="font-weight:600">${r.package}</td>
+        <td><span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span></td>
+        <td class="text-right tabular">${fmtNum(r.qUnits)}</td>
+        <td class="text-right tabular" style="font-weight:600">${fmtTHB(r.qBaht)}</td>
+        <td class="text-right tabular">${fmtTHB(r.avg)}</td>
+        <td class="text-right">
+          <div class="bar-cell">
+            <span class="tabular">${share.toFixed(1)}%</span>
+            <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${Math.min(100, share)}%"></div></div>
+          </div>
+        </td>
+      </tr>
+    `;
+  };
+
+  const emptyRow = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">ไม่พบข้อมูลแพ็กเกจที่ตรงกับเงื่อนไข</td></tr>`;
+  document.getElementById("packagesTableBody").innerHTML = pkgs.length ? pkgs.map(rowHtml).join("") : emptyRow;
+
+  const cellBand = (arr) => (arr[0] > 0 ? `${fmtNum(arr[0])} / ${fmtTHB(arr[1])}` : `<span style="color:var(--text-muted)">—</span>`);
+  document.getElementById("explorerTableBody").innerHTML = pkgs.length
+    ? pkgs
+        .map(
+          (r) => `
+      <tr>
+        <td style="font-weight:600">${r.package}</td>
+        <td><span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span></td>
+        <td class="text-right tabular">${cellBand(r.b06_10)}</td>
+        <td class="text-right tabular">${cellBand(r.b10_14)}</td>
+        <td class="text-right tabular">${cellBand(r.b14_18)}</td>
+        <td class="text-right tabular">${cellBand(r.b18_22)}</td>
+        <td class="text-right tabular">${cellBand(r.b22_24)}</td>
+        <td class="text-right tabular" style="font-weight:600">${fmtNum(r.qUnits)}</td>
+        <td class="text-right tabular" style="font-weight:700;color:var(--gold)">${fmtTHB(r.qBaht)}</td>
+      </tr>
+    `
+        )
+        .join("")
+    : `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:24px">ไม่พบข้อมูล</td></tr>`;
+}
+
+function renderPackageHistogram(pkgs) {
+  const wrap = document.getElementById("pkgHistogramWrap");
+  const meta = document.getElementById("pkgHistHoverMeta");
+  const badge = document.getElementById("pkgHistRangeBadge");
+  if (!wrap) return;
+
+  const rangeText =
+    state.query.startDate === state.query.endDate
+      ? state.query.startDate
+      : `${state.query.startDate || "..."} → ${state.query.endDate || getTodayISO()}`;
+  if (badge) badge.textContent = rangeText;
+
+  const metric = state.pkgHistMetric || "baht";
+  const sorted = [...pkgs]
+    .sort((a, b) => (metric === "units" ? b.qUnits - a.qUnits : b.qBaht - a.qBaht))
+    .slice(0, 14);
+
+  if (!sorted.length) {
+    wrap.innerHTML = `<div style="padding:48px;text-align:center;color:var(--text-muted)">ไม่พบข้อมูลแพ็กเกจในช่วงที่เลือก</div>`;
+    return;
+  }
+
+  const totalVal = pkgs.reduce((s, r) => s + (metric === "units" ? r.qUnits : r.qBaht), 0);
+  const maxVal = Math.max(...sorted.map((r) => (metric === "units" ? r.qUnits : r.qBaht)), 1);
+
+  const w = 1000;
+  const h = 300;
+  const padL = 62;
+  const padR = 20;
+  const padT = 28;
+  const padB = 72;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+
+  const mbColor = state.theme === "light" ? "#111111" : "#e4e4e7";
+  const ptColor = "#d4af37";
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1]
+    .map((ratio) => {
+      const y = padT + (1 - ratio) * plotH;
+      const val = Math.round(maxVal * ratio);
+      const label = metric === "units" ? `${val}` : val >= 1000 ? `${(val / 1000).toFixed(0)}k` : `${val}`;
+      return `
+        <line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--border)" stroke-dasharray="3 4" opacity="0.8" />
+        <text x="${padL - 10}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-size="11" font-family="var(--font-mono)">${state.privacy ? "•••" : label}</text>
+      `;
+    })
+    .join("");
+
+  const slotW = plotW / sorted.length;
+  const barW = Math.min(54, Math.max(20, slotW * 0.62));
+
+  const bars = sorted
+    .map((r, i) => {
+      const val = metric === "units" ? r.qUnits : r.qBaht;
+      const barH = Math.max(2, (val / maxVal) * plotH);
+      const cx = padL + slotW * i + slotW / 2;
+      const x = cx - barW / 2;
+      const y = padT + plotH - barH;
+      const fill = r.category === "PT" ? ptColor : mbColor;
+      const valLabel = state.privacy
+        ? "•••"
+        : metric === "units"
+          ? `${r.qUnits}`
+          : val >= 1000
+            ? `฿${(val / 1000).toFixed(val >= 10000 ? 0 : 1)}k`
+            : `฿${Math.round(val)}`;
+      const shortName = r.package.length > 15 ? r.package.slice(0, 14) + "…" : r.package;
+
+      return `
+        <g class="hist-bar" data-idx="${i}">
+          <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" rx="5" fill="${fill}" />
+          <text x="${cx.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" fill="var(--text)" font-size="10.5" font-weight="700" font-family="var(--font-mono)">${valLabel}</text>
+          <text x="${cx.toFixed(1)}" y="${(padT + plotH + 16).toFixed(1)}" text-anchor="end" transform="rotate(-24 ${cx.toFixed(1)} ${(padT + plotH + 16).toFixed(1)})" fill="var(--text-secondary)" font-size="10.5">${shortName}</text>
+        </g>
+      `;
+    })
+    .join("");
+
+  wrap.innerHTML = `
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+      ${gridLines}
+      <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--border)" />
+      ${bars}
+    </svg>
+  `;
+
+  meta.textContent = `แสดง Top ${sorted.length} แพ็กเกจ · เรียงตาม${metric === "units" ? "จำนวนหน่วย" : "ยอดขาย (บาท)"} (เลื่อนเมาส์เพื่อดูรายละเอียด)`;
+
+  wrap.querySelectorAll(".hist-bar").forEach((el) => {
+    const showMeta = () => {
+      const r = sorted[Number(el.dataset.idx)];
+      const pct = totalVal > 0 ? ((metric === "units" ? r.qUnits : r.qBaht) / totalVal) * 100 : 0;
+      meta.textContent = `${r.package} (${r.category}): ${fmtTHB(r.qBaht)} · ${fmtNum(r.qUnits)} หน่วย (${pct.toFixed(1)}%)`;
+    };
+    el.addEventListener("mouseenter", showMeta);
+    el.addEventListener("click", showMeta);
+  });
+
+  // Render compact Package Summary List below Histogram
+  const listEl = document.getElementById("pkgSummaryList");
+  const subEl = document.getElementById("pkgSummarySubtitle");
+  const totalBadge = document.getElementById("pkgSummaryTotalBadge");
+  if (listEl) {
+    const totalBahtAll = pkgs.reduce((s, r) => s + r.qBaht, 0);
+    const totalUnitsAll = pkgs.reduce((s, r) => s + r.qUnits, 0);
+    if (subEl) subEl.textContent = `เรียงตาม${metric === "units" ? "จำนวนหน่วย" : "ยอดขาย (บาท)"} · ทั้งหมด ${pkgs.length} แพ็กเกจ`;
+    if (totalBadge) totalBadge.textContent = metric === "units" ? `${fmtNum(totalUnitsAll)} หน่วย` : fmtTHB(totalBahtAll);
+
+    listEl.innerHTML = sorted
+      .map((r) => {
+        const val = metric === "units" ? r.qUnits : r.qBaht;
+        const pct = totalVal > 0 ? (val / totalVal) * 100 : 0;
+        return `
+          <div class="pkg-summary-item">
+            <div class="pkg-summary-left">
+              <span class="pkg-summary-name">${r.package}</span>
+              <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}" style="width:fit-content">${r.category}</span>
+            </div>
+            <div class="pkg-summary-right tabular">
+              <div class="pkg-summary-val">${metric === "units" ? `${fmtNum(r.qUnits)} หน่วย` : fmtTHB(r.qBaht)}</div>
+              <div class="pkg-summary-sub">${metric === "units" ? fmtTHB(r.qBaht) : `${fmtNum(r.qUnits)} หน่วย`} · ${pct.toFixed(1)}%</div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+}
+
+/* ==================== VIEW 4: STAFF PERFORMANCE & ATTENDANCE ==================== */
+const STAFF_ALIASES = {
+  "พี่ปาลิ": "ปาลิ",
+  "พี่ปราย": "ปราย",
+  "พี่เมล": "เมล",
+  "เปเป้": "เป้",
+  "copter": "คอปเตอร์"
+};
+const NON_STAFF_NAMES = new Set(["Gain Optima", "ไม่ระบุ", "Credit card", ""]);
+
+function normalizeStaffName(raw) {
+  const s = (raw || "").trim();
+  if (!s) return "";
+  return STAFF_ALIASES[s] || STAFF_ALIASES[s.toLowerCase()] || s;
+}
+
+function buildStaffProfiles() {
+  const today = getTodayISO();
+  const thisYm = today.slice(0, 7);
+  const lastYm = shiftMonthISO(`${thisYm}-01`, -1).slice(0, 7);
+
+  const map = new Map();
+  const ensure = (name) => {
+    if (!map.has(name)) {
+      map.set(name, {
+        name,
+        salesThisMonth: 0,
+        unitsThisMonth: 0,
+        salesLastMonth: 0,
+        unitsLastMonth: 0,
+        salesAll: 0,
+        unitsAll: 0,
+        ptUnits: 0,
+        mbUnits: 0,
+        salesList: [],
+        checkinsByMonth: new Map(),
+        allCheckins: []
+      });
+    }
+    return map.get(name);
+  };
+
+  ALL_TRANSACTIONS.forEach((tx) => {
+    const name = normalizeStaffName(tx.staff);
+    if (!name || NON_STAFF_NAMES.has(name)) return;
+    const p = ensure(name);
+    const ym = tx.date.slice(0, 7);
+    p.salesAll += tx.amount;
+    p.unitsAll += 1;
+    if (tx.category === "PT") p.ptUnits += 1;
+    else p.mbUnits += 1;
+    if (ym === thisYm) {
+      p.salesThisMonth += tx.amount;
+      p.unitsThisMonth += 1;
+    } else if (ym === lastYm) {
+      p.salesLastMonth += tx.amount;
+      p.unitsLastMonth += 1;
+    }
+    p.salesList.push(tx);
+  });
+
+  ALL_STAFF_CHECKINS.forEach((c) => {
+    const name = normalizeStaffName(c.staff);
+    if (!name || NON_STAFF_NAMES.has(name)) return;
+    const p = ensure(name);
+    const ym = c.date.slice(0, 7);
+    if (!p.checkinsByMonth.has(ym)) p.checkinsByMonth.set(ym, new Map());
+    // Deduplicate same date per staff (keep earliest check-in time of that day)
+    const dayMap = p.checkinsByMonth.get(ym);
+    if (!dayMap.has(c.date) || c.time < dayMap.get(c.date)) {
+      dayMap.set(c.date, c.time);
+    }
+    p.allCheckins.push(c);
+  });
+
+  return Array.from(map.values()).sort((a, b) => b.salesThisMonth - a.salesThisMonth || b.salesAll - a.salesAll);
+}
+
+function renderStaffTab() {
+  const profiles = buildStaffProfiles();
+  const today = getTodayISO();
+  const thisYm = today.slice(0, 7);
+  const lastYm = shiftMonthISO(`${thisYm}-01`, -1).slice(0, 7);
+
+  document.getElementById("staffTotalCountBadge").textContent = `${profiles.length} คน`;
+  if (!profiles.length) return;
+
+  if (!state.selectedStaff || !profiles.some((p) => p.name === state.selectedStaff)) {
+    state.selectedStaff = profiles[0].name;
+  }
+
+  // 1. Staff Selector Grid
+  const selectorGrid = document.getElementById("staffSelectorGrid");
+  selectorGrid.innerHTML = profiles
+    .map((p) => {
+      const attendThis = p.checkinsByMonth.get(thisYm)?.size || 0;
+      const isActive = p.name === state.selectedStaff;
+      const initial = p.name.charAt(0);
+      return `
+        <button class="staff-select-card ${isActive ? "active" : ""}" data-staff="${p.name}">
+          <div class="staff-card-top">
+            <span class="checkin-avatar" style="width:26px;height:26px;font-size:11px">${initial}</span>
+            <span class="staff-card-name">${p.name}</span>
+          </div>
+          <div class="staff-card-meta tabular">
+            <span>เดือนนี้ ${fmtTHB(p.salesThisMonth)}</span>
+            <span>${attendThis} วัน</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+
+  selectorGrid.querySelectorAll(".staff-select-card").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedStaff = btn.dataset.staff;
+      renderStaffTab();
+    });
+  });
+
+  // 2. Selected Staff KPIs
+  const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
+  document.getElementById("staffKpiNameLabel").textContent = `ยอดขายเดือนนี้ · ${sel.name}`;
+  document.getElementById("staffThisMonthBadge").textContent = formatThaiMonthLabel(thisYm);
+  document.getElementById("staffLastMonthBadge").textContent = formatThaiMonthLabel(lastYm);
+  document.getElementById("staffAttendMonthBadge").textContent = formatThaiMonthLabel(thisYm);
+
+  document.getElementById("staffThisMonthRev").textContent = fmtTHB(sel.salesThisMonth);
+  document.getElementById("staffThisMonthUnits").textContent = `${fmtNum(sel.unitsThisMonth)} รายการ`;
+  document.getElementById("staffMoMDelta").innerHTML = formatDeltaHtml(sel.salesThisMonth, sel.salesLastMonth);
+
+  document.getElementById("staffLastMonthRev").textContent = fmtTHB(sel.salesLastMonth);
+  document.getElementById("staffLastMonthUnits").textContent = `${fmtNum(sel.unitsLastMonth)} รายการ`;
+
+  document.getElementById("staffAllTimeRev").textContent = fmtTHB(sel.salesAll);
+  document.getElementById("staffAllTimeUnits").textContent = `${fmtNum(sel.unitsAll)} รายการ`;
+  document.getElementById("staffAllTimeSplit").textContent = `PT ${sel.ptUnits} · MB ${sel.mbUnits}`;
+
+  const attendThisDays = sel.checkinsByMonth.get(thisYm)?.size || 0;
+  document.getElementById("staffAttendThisMonth").textContent = `${attendThisDays} วัน`;
+  document.getElementById("staffAttendAllTime").textContent = `สะสม ${sel.allCheckins.length} ครั้ง`;
+
+  // Average check-in time for this month
+  const thisMonthTimes = Array.from(sel.checkinsByMonth.get(thisYm)?.values() || []);
+  if (thisMonthTimes.length) {
+    const avgMins = Math.round(
+      thisMonthTimes.reduce((s, t) => {
+        const [hh, mm] = t.split(":").map(Number);
+        return s + (hh * 60 + mm);
+      }, 0) / thisMonthTimes.length
+    );
+    const avgH = String(Math.floor(avgMins / 60)).padStart(2, "0");
+    const avgM = String(avgMins % 60).padStart(2, "0");
+    document.getElementById("staffAttendAvgTime").textContent = `เฉลี่ย ${avgH}:${avgM} น.`;
+  } else {
+    document.getElementById("staffAttendAvgTime").textContent = "ไม่มีเช็คอินเดือนนี้";
+  }
+
+  // 3. Monthly Attendance Bars + Daily Log
+  document.getElementById("staffAttendTitle").textContent = `การเข้างานในแต่ละเดือน · ${sel.name}`;
+  const months = Array.from(sel.checkinsByMonth.keys()).sort((a, b) => b.localeCompare(a));
+  if (months.length && !months.includes(state.staffAttendMonth)) {
+    state.staffAttendMonth = months[0];
+  }
+
+  const barsWrap = document.getElementById("staffMonthlyBars");
+  if (!months.length) {
+    barsWrap.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-muted)">ไม่พบประวัติเช็คอินของ ${sel.name}</div>`;
+    document.getElementById("staffMonthlyCheckinLog").innerHTML = "";
+    document.getElementById("staffLogCountBadge").textContent = "0 วัน";
+  } else {
+    const maxDays = Math.max(...months.map((m) => sel.checkinsByMonth.get(m).size), 26);
+    barsWrap.innerHTML = months
+      .map((ym) => {
+        const days = sel.checkinsByMonth.get(ym).size;
+        const pct = Math.min(100, (days / maxDays) * 100);
+        const active = ym === state.staffAttendMonth ? "active" : "";
+        return `
+          <div class="month-attend-row ${active}" data-ym="${ym}">
+            <span class="month-attend-label">${formatThaiMonthLabel(ym)}</span>
+            <div class="month-attend-track"><div class="month-attend-fill" style="width:${pct}%"></div></div>
+            <span class="month-attend-val tabular">${days} วัน</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    barsWrap.querySelectorAll(".month-attend-row").forEach((row) => {
+      row.addEventListener("click", () => {
+        state.staffAttendMonth = row.dataset.ym;
+        renderStaffTab();
+      });
+    });
+
+    const dayEntries = Array.from(sel.checkinsByMonth.get(state.staffAttendMonth)?.entries() || []).sort((a, b) => b[0].localeCompare(a[0]));
+    document.getElementById("staffLogMonthLabel").textContent = `ประวัติเช็คอินรายวัน · ${formatThaiMonthLabel(state.staffAttendMonth)}`;
+    document.getElementById("staffLogCountBadge").textContent = `${dayEntries.length} วัน`;
+    document.getElementById("staffMonthlyCheckinLog").innerHTML = dayEntries
+      .map(
+        ([d, t]) => `
+        <div class="checkin-row">
+          <span class="tabular" style="font-weight:600;font-size:12.5px">${d}</span>
+          <span class="checkin-time">${t} น.</span>
+        </div>
+      `
+      )
+      .join("");
+  }
+
+  // 4. Sales History Table (Who they sold to)
+  const filteredSales = sel.salesList
+    .filter((tx) => {
+      const ym = tx.date.slice(0, 7);
+      if (state.staffSalesPeriod === "this_month") return ym === thisYm;
+      if (state.staffSalesPeriod === "last_month") return ym === lastYm;
+      return true;
+    })
+    .slice()
+    .reverse();
+
+  const salesPeriodTotal = filteredSales.reduce((s, t) => s + t.amount, 0);
+  document.getElementById("staffSalesTitle").textContent = `รายการขาย & ลูกค้า · ${sel.name}`;
+  document.getElementById("staffSalesSubtitle").textContent = `แสดง ${filteredSales.length} รายการ · รวม ${fmtTHB(salesPeriodTotal)}`;
+
+  const salesBody = document.getElementById("staffSalesTableBody");
+  if (!filteredSales.length) {
+    salesBody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:24px">ไม่มีรายการขายในช่วงนี้</td></tr>`;
+  } else {
+    salesBody.innerHTML = filteredSales
+      .map((tx) => {
+        const cust = state.privacy ? "คุณ••••••" : tx.customer;
+        return `
+          <tr>
+            <td class="tabular" style="white-space:nowrap;font-size:12px">${tx.date} <span style="color:var(--text-muted)">${tx.time}</span></td>
+            <td style="font-weight:600">${cust}</td>
+            <td>
+              <div class="pkg-cell-main">
+                <span>${tx.package}</span>
+                <span class="badge ${tx.category === "PT" ? "badge-gold" : "badge-neutral"}">${tx.category}</span>
+              </div>
+            </td>
+            <td class="text-right tabular" style="font-weight:700;color:var(--gold)">${fmtTHB(tx.amount)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  // 5. All Staff Summary Comparison Table
+  const summaryBody = document.getElementById("allStaffSummaryBody");
+  summaryBody.innerHTML = profiles
+    .map((p) => {
+      const attThis = p.checkinsByMonth.get(thisYm)?.size || 0;
+      const attLast = p.checkinsByMonth.get(lastYm)?.size || 0;
+      const isSel = p.name === sel.name;
+      return `
+        <tr class="clickable-row ${isSel ? "active-row" : ""}" data-staff="${p.name}">
+          <td style="font-weight:700">${p.name}</td>
+          <td class="text-right tabular" style="font-weight:700;color:var(--gold)">${fmtTHB(p.salesThisMonth)} <span style="color:var(--text-muted);font-weight:400">(${p.unitsThisMonth})</span></td>
+          <td class="text-right tabular">${fmtTHB(p.salesLastMonth)} <span style="color:var(--text-muted)">(${p.unitsLastMonth})</span></td>
+          <td class="text-right tabular" style="font-weight:600">${fmtTHB(p.salesAll)} <span style="color:var(--text-muted);font-weight:400">(${p.unitsAll})</span></td>
+          <td class="text-right tabular">${attThis} วัน</td>
+          <td class="text-right tabular">${attLast} วัน</td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  summaryBody.querySelectorAll("tr[data-staff]").forEach((tr) => {
+    tr.addEventListener("click", () => {
+      state.selectedStaff = tr.dataset.staff;
+      renderStaffTab();
+    });
+  });
+}
+
+function renderAll() {
+  renderBusinessOverview();
+  updatePeriodStepperUI();
+  const txList = getFilteredTransactions();
+  const prevRange = getPreviousPeriodRange();
+  const prevTxList = getPreviousTransactions(prevRange);
+  const pkgs = aggregatePackages(txList);
+  renderKPIs(txList, prevTxList, prevRange, pkgs);
+  renderLineChart(txList, prevTxList);
+  renderDonutChart(pkgs);
+  renderPackageHistogram(pkgs);
+  renderTables(pkgs);
+  renderStaffTab();
+}
+
+function setChartMode(mode) {
+  state.chartMode = mode;
+  document.querySelectorAll("#chartModePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+}
+
+function applyTimeframe(tf) {
+  state.timeframe = tf;
+  state.compareCustom = false;
+  document.querySelectorAll("#queryTimeframePills .pill-btn").forEach((b) => b.classList.toggle("active", b.dataset.tf === tf));
+
+  const today = getTodayISO();
+  if (tf === "day") {
+    state.query.startDate = today;
+    state.query.endDate = today;
+    setChartMode("daily");
+  } else if (tf === "week") {
+    state.query.startDate = shiftDateISO(today, -6);
+    state.query.endDate = today;
+    setChartMode("daily");
+  } else if (tf === "month") {
+    state.query.startDate = getMonthStartISO();
+    state.query.endDate = today;
+    setChartMode("daily");
+  } else if (tf === "year") {
+    state.query.startDate = `${today.slice(0, 4)}-01-01`;
+    state.query.endDate = today;
+    setChartMode("monthly");
+  }
+
+  document.getElementById("startDateInput").value = state.query.startDate;
+  document.getElementById("endDateInput").value = state.query.endDate;
+  renderAll();
+}
+
+function applyPreset(preset) {
+  const isToggleOff = state.query.preset === preset;
+  state.query.preset = isToggleOff ? "" : preset;
+  document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.toggle("active", c.dataset.preset === state.query.preset));
+
+  state.query.category = "ALL";
+  if (state.query.preset === "pt_only") state.query.category = "PT";
+  if (state.query.preset === "mb_only") state.query.category = "สมาชิก (MB)";
+  document.getElementById("categoryFilter").value = state.query.category;
+
+  renderAll();
+}
+
+function closeMobileSidebar() {
+  document.getElementById("sidebar").classList.remove("open");
+  const backdrop = document.getElementById("sidebarBackdrop");
+  if (backdrop) backdrop.classList.remove("open");
+}
+
+function switchView(view) {
+  state.view = view;
+  document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
+  document.querySelectorAll(".nav-item, .mobile-nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
+
+  const showQuery = view === "explorer" || view === "packages";
+  document.getElementById("globalQueryBar").classList.toggle("hidden", !showQuery);
+
+  const meta = {
+    overview: { title: "ภาพรวมธุรกิจ", sub: "Gain Optima Owner Console · สรุปยอดขายวันนี้ พนักงานเช็คอิน และยอดเดือนปัจจุบัน" },
+    explorer: { title: "วิเคราะห์ยอดขาย", sub: "เลือก Timeframe (วัน / สัปดาห์ / เดือน / ปี) พร้อมเปรียบเทียบช่วงก่อนหน้า" },
+    packages: { title: "ยอดขายรายแพ็กเกจ", sub: "สรุปยอดขายแยกตามแพ็กเกจและสัดส่วนรายได้" },
+    staff: { title: "การทำงานพนักงาน", sub: "ยอดขายรายบุคคล รายชื่อลูกค้าที่ปิดการขาย และการเข้างานในแต่ละเดือน" }
+  };
+  document.getElementById("pageTitle").textContent = meta[view]?.title || "Owner Console";
+  document.getElementById("pageSubtitle").textContent = meta[view]?.sub || "";
+  closeMobileSidebar();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function initEvents() {
+  document.querySelectorAll(".nav-item, .mobile-nav-item").forEach((btn) => {
+    btn.addEventListener("click", () => switchView(btn.dataset.view));
+  });
+
+  document.getElementById("goToExplorerBtn").addEventListener("click", () => switchView("explorer"));
+
+  document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+    const isOpen = document.getElementById("sidebar").classList.toggle("open");
+    const backdrop = document.getElementById("sidebarBackdrop");
+    if (backdrop) backdrop.classList.toggle("open", isOpen);
+  });
+
+  const openTodayBtn = document.getElementById("openTodaySalesModalBtn");
+  if (openTodayBtn) openTodayBtn.addEventListener("click", openTodaySalesModal);
+  const closeTodayBtn = document.getElementById("closeTodaySalesModalBtn");
+  if (closeTodayBtn) closeTodayBtn.addEventListener("click", closeTodaySalesModal);
+  const todayModalEl = document.getElementById("todaySalesModal");
+  if (todayModalEl) {
+    todayModalEl.addEventListener("click", (e) => {
+      if (e.target === todayModalEl) closeTodaySalesModal();
+    });
+  }
+
+  const backdropEl = document.getElementById("sidebarBackdrop");
+  if (backdropEl) backdropEl.addEventListener("click", closeMobileSidebar);
+
+  const mobileDataBtn = document.getElementById("mobileDataModeBtn");
+  const mobileDataLabel = document.getElementById("mobileDataModeLabel");
+  if (mobileDataBtn) {
+    mobileDataBtn.addEventListener("click", () => {
+      const enabled = document.body.classList.toggle("mobile-data-mode");
+      mobileDataBtn.setAttribute("aria-pressed", String(enabled));
+      if (mobileDataLabel) mobileDataLabel.textContent = enabled ? "ปิดโหมด Data" : "โหมดดู Data";
+    });
+  }
+
+  document.getElementById("themeToggleBtn").addEventListener("click", () => {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    document.getElementById("themeLabel").textContent = state.theme === "dark" ? "Black · Gold" : "White · Gold";
+    renderAll();
+  });
+
+  document.getElementById("privacyToggleBtn").addEventListener("click", () => {
+    state.privacy = !state.privacy;
+    document.getElementById("eyeOpenIcon").classList.toggle("hidden", state.privacy);
+    document.getElementById("eyeClosedIcon").classList.toggle("hidden", !state.privacy);
+    renderAll();
+  });
+
+  document.getElementById("langToggleBtn").addEventListener("click", () => {
+    state.lang = state.lang === "th" ? "en" : "th";
+    const dict = I18N[state.lang];
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      if (dict[el.dataset.i18n]) el.textContent = dict[el.dataset.i18n];
+    });
+  });
+
+  document.querySelectorAll("#chartModePills .pill-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setChartMode(btn.dataset.mode);
+      const txList = getFilteredTransactions();
+      const prevTxList = getPreviousTransactions(getPreviousPeriodRange());
+      renderLineChart(txList, prevTxList);
+    });
+  });
+
+  document.querySelectorAll("#queryTimeframePills .pill-btn").forEach((btn) => {
+    btn.addEventListener("click", () => applyTimeframe(btn.dataset.tf));
+  });
+
+  document.querySelectorAll("#pkgHistMetricPills .pill-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.pkgHistMetric = btn.dataset.metric;
+      document.querySelectorAll("#pkgHistMetricPills .pill-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderPackageHistogram(aggregatePackages(getFilteredTransactions()));
+    });
+  });
+
+  document.querySelectorAll("#staffSalesFilterPills .pill-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.staffSalesPeriod = btn.dataset.period;
+      document.querySelectorAll("#staffSalesFilterPills .pill-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderStaffTab();
+    });
+  });
+
+  document.getElementById("prevPeriodBtn").addEventListener("click", () => stepActivePeriod(-1));
+  document.getElementById("nextPeriodBtn").addEventListener("click", () => stepActivePeriod(1));
+
+  const cStartEl = document.getElementById("compareStartInput");
+  const cEndEl = document.getElementById("compareEndInput");
+  const todayForCompare = getTodayISO();
+  cStartEl.max = todayForCompare;
+  cEndEl.max = todayForCompare;
+
+  const onCompareRangeChange = (changed) => {
+    let s = cStartEl.value;
+    let e = cEndEl.value;
+    if (s && s > todayForCompare) s = todayForCompare;
+    if (e && e > todayForCompare) e = todayForCompare;
+    if (changed === "start" && e && s > e) e = s;
+    if (changed === "end" && s && e < s) s = e;
+    cStartEl.value = s;
+    cEndEl.value = e;
+    state.compareStartDate = s;
+    state.compareEndDate = e;
+    state.compareCustom = Boolean(s && e);
+    renderAll();
+  };
+
+  cStartEl.addEventListener("input", () => onCompareRangeChange("start"));
+  cEndEl.addEventListener("input", () => onCompareRangeChange("end"));
+  document.getElementById("compareAutoResetBtn").addEventListener("click", () => {
+    state.compareCustom = false;
+    state.compareStartDate = "";
+    state.compareEndDate = "";
+    renderAll();
+  });
+
+  document.querySelectorAll(".chip[data-preset]").forEach((chip) => {
+    chip.addEventListener("click", () => applyPreset(chip.dataset.preset));
+  });
+
+  const today = getTodayISO();
+
+  // Inline Monthly Target Calculator controls (Total / MB / PT)
+  const targetInput = document.getElementById("monthlyTargetInput");
+  const targetSlider = document.getElementById("monthlyTargetSlider");
+  const ptPctInput = document.getElementById("targetPtPctInput");
+  const mbPctInput = document.getElementById("targetMbPctInput");
+  const ptSlider = document.getElementById("ptSplitSlider");
+  const mbSlider = document.getElementById("mbSplitSlider");
+
+  targetInput.value = state.targetAmount;
+  targetSlider.value = Math.min(3000000, Math.max(500000, state.targetAmount));
+  ptPctInput.value = state.targetPtPct;
+  mbPctInput.value = 100 - state.targetPtPct;
+  ptSlider.value = state.targetPtPct;
+  mbSlider.value = 100 - state.targetPtPct;
+
+  const syncTargetUI = () => {
+    saveTargetState();
+    const mtdTx = getCurrentMonthTransactionsRaw();
+    const mtdTotal = mtdTx.reduce((s, t) => s + t.amount, 0);
+    const mtdMb = mtdTx.filter((t) => t.category === "สมาชิก (MB)").reduce((s, t) => s + t.amount, 0);
+    const mtdPt = mtdTx.filter((t) => t.category === "PT").reduce((s, t) => s + t.amount, 0);
+    renderTargetPlanner(mtdTotal, mtdMb, mtdPt);
+  };
+
+  const setTotalTarget = (val) => {
+    const num = Math.max(0, Number(val) || 0);
+    state.targetAmount = num;
+    targetInput.value = num;
+    targetSlider.value = Math.min(3000000, Math.max(500000, num));
+    syncTargetUI();
+  };
+
+  targetInput.addEventListener("input", (e) => setTotalTarget(e.target.value));
+  targetSlider.addEventListener("input", (e) => setTotalTarget(e.target.value));
+
+  const setPtSplit = (val) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(Number(val) || 0)));
+    state.targetPtPct = clamped;
+    ptPctInput.value = clamped;
+    mbPctInput.value = 100 - clamped;
+    ptSlider.value = clamped;
+    mbSlider.value = 100 - clamped;
+    syncTargetUI();
+  };
+
+  ptSlider.addEventListener("input", (e) => setPtSplit(e.target.value));
+  ptPctInput.addEventListener("input", (e) => setPtSplit(e.target.value));
+  mbSlider.addEventListener("input", (e) => setPtSplit(100 - (Number(e.target.value) || 0)));
+  mbPctInput.addEventListener("input", (e) => setPtSplit(100 - (Number(e.target.value) || 0)));
+
+  // Today Sales date stepper
+  const salesDateEl = document.getElementById("todaySalesDateInput");
+  salesDateEl.max = today;
+  salesDateEl.value = state.salesDate;
+  const setSalesDate = (val) => {
+    let next = val || today;
+    if (next > today) next = today;
+    state.salesDate = next;
+    salesDateEl.value = next;
+    renderTodaySalesCard();
+  };
+  salesDateEl.addEventListener("input", (e) => setSalesDate(e.target.value));
+  document.getElementById("salesPrevDayBtn").addEventListener("click", () => setSalesDate(shiftDateISO(state.salesDate, -1)));
+  document.getElementById("salesNextDayBtn").addEventListener("click", () => setSalesDate(shiftDateISO(state.salesDate, 1)));
+
+  // Staff Check-in date stepper
+  const checkinDateEl = document.getElementById("staffCheckinDateInput");
+  checkinDateEl.max = today;
+  checkinDateEl.value = state.checkinDate;
+  const setCheckinDate = (val) => {
+    let next = val || today;
+    if (next > today) next = today;
+    state.checkinDate = next;
+    checkinDateEl.value = next;
+    renderStaffCheckins();
+  };
+  checkinDateEl.addEventListener("input", (e) => setCheckinDate(e.target.value));
+  document.getElementById("checkinPrevDayBtn").addEventListener("click", () => setCheckinDate(shiftDateISO(state.checkinDate, -1)));
+  document.getElementById("checkinNextDayBtn").addEventListener("click", () => setCheckinDate(shiftDateISO(state.checkinDate, 1)));
+
+  const startEl = document.getElementById("startDateInput");
+  const endEl = document.getElementById("endDateInput");
+  startEl.max = today;
+  endEl.max = today;
+  startEl.value = state.query.startDate;
+  endEl.value = state.query.endDate;
+
+  ["startDateInput", "endDateInput", "categoryFilter", "timeBandFilter"].forEach((id) => {
+    document.getElementById(id).addEventListener("input", (e) => {
+      const map = {
+        startDateInput: "startDate",
+        endDateInput: "endDate",
+        categoryFilter: "category",
+        timeBandFilter: "timeBand"
+      };
+      let val = e.target.value;
+      if ((id === "startDateInput" || id === "endDateInput") && val && val > today) {
+        val = today;
+        e.target.value = today;
+      }
+      state.query[map[id]] = val;
+      if (id === "startDateInput" && state.query.endDate && val > state.query.endDate) {
+        state.query.endDate = val;
+        endEl.value = val;
+      }
+      if (id === "endDateInput" && state.query.startDate && val < state.query.startDate) {
+        state.query.startDate = val;
+        startEl.value = val;
+      }
+      if (id === "startDateInput" || id === "endDateInput") {
+        state.timeframe = "custom";
+        document.querySelectorAll("#queryTimeframePills .pill-btn").forEach((b) => b.classList.remove("active"));
+      }
+      if (id === "categoryFilter") {
+        state.query.preset = "";
+        document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
+      }
+      renderAll();
+    });
+  });
+
+  document.getElementById("resetQueryBtn").addEventListener("click", () => {
+    state.query.category = "ALL";
+    state.query.timeBand = "ALL";
+    state.query.preset = "";
+    document.getElementById("categoryFilter").value = "ALL";
+    document.getElementById("timeBandFilter").value = "ALL";
+    document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
+    applyTimeframe("month");
+  });
+
+  document.querySelectorAll("th[data-sort]").forEach((th) => {
+    th.addEventListener("click", () => {
+      const key = th.dataset.sort;
+      if (state.sortKey === key) {
+        state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+      } else {
+        state.sortKey = key;
+        state.sortDir = "desc";
+      }
+      renderAll();
+    });
+  });
+}
+
+async function loadAllData() {
+  try {
+    const [revRes, chkRes] = await Promise.all([
+      fetch(`./revenue_data.json?t=${Date.now()}`),
+      fetch(`./staff_checkins.json?t=${Date.now()}`)
+    ]);
+    if (!revRes.ok) throw new Error(`Revenue HTTP ${revRes.status}`);
+    const revData = await revRes.json();
+    ALL_TRANSACTIONS = revData.transactions || [];
+    SHEET_META = {
+      source: revData.source || "Gain Optima — Revenue (DATA2)",
+      syncedAt: revData.syncedAt || "",
+      totalRows: revData.totalRows || ALL_TRANSACTIONS.length
+    };
+
+    if (chkRes.ok) {
+      const chkData = await chkRes.json();
+      ALL_STAFF_CHECKINS = chkData.checkins || [];
+    }
+
+    document.getElementById("syncDatasetMeta").textContent = `Revenue (${ALL_TRANSACTIONS.length.toLocaleString()}) · Check-in (${ALL_STAFF_CHECKINS.length.toLocaleString()})`;
+    renderAll();
+  } catch (err) {
+    console.error("Failed to load sheet data:", err);
+    document.getElementById("syncDatasetMeta").textContent = "โหลดข้อมูลไม่สำเร็จ";
+  }
+}
+
+initEvents();
+loadAllData();
