@@ -227,8 +227,6 @@ function renderTodaySalesCard() {
   document.getElementById("todaySalesTitle").textContent =
     targetDate === today ? "ข้อมูลยอดขายวันนี้" : "ข้อมูลยอดขายรายวัน";
   document.getElementById("todaySalesSubtitle").textContent = `วันที่ ${targetDate} · แตะสรุปเพื่อดูรายการแจกแจง`;
-  document.getElementById("todaySalesCountBadge").textContent = `${rows.length} รายการ`;
-  document.getElementById("todaySalesTotalBadge").textContent = fmtTHB(total);
 
   document.getElementById("todaySumTotal").textContent = fmtTHB(total);
   document.getElementById("todaySumTotalUnits").textContent = `${rows.length} รายการ`;
@@ -287,26 +285,117 @@ function openTodaySalesModal() {
   if (!rows.length) {
     body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในวันที่ ${targetDate}</div>`;
   } else {
-    body.innerHTML = rows
-      .map((r) => {
-        const cust = state.privacy ? "คุณ••••••" : r.customer;
-        return `
-          <div class="modal-tx-card">
-            <div class="modal-tx-top">
-              <div class="pkg-cell-main">
-                <span style="font-weight:700">${r.package}</span>
-                <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span>
-              </div>
-              <span class="tabular" style="font-weight:700;color:var(--gold);font-size:14px">${fmtTHB(r.amount)}</span>
-            </div>
-            <div class="modal-tx-meta">
-              <span>ลูกค้า: <strong>${cust}</strong></span>
-              <span>พนักงาน: <strong>${r.staff}</strong> · ${r.time} น.</span>
-            </div>
+    const ptRows = rows.filter((r) => r.category === "PT");
+    const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+
+    const renderGroup = (title, items, isPt) => {
+      if (!items.length) return "";
+      return `
+        <div class="modal-group">
+          <div class="modal-group-header ${isPt ? "pt" : ""}">
+            <span>${title} (${items.length} รายการ)</span>
           </div>
-        `;
-      })
-      .join("");
+          ${items
+            .map(
+              (r) => `
+            <div class="modal-tx-compact">
+              <span class="modal-tx-pkg">${r.package}</span>
+              <span class="modal-tx-staff">${r.staff}</span>
+              <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    };
+
+    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB (Membership)", mbRows, false);
+  }
+
+  document.getElementById("todaySalesModal").classList.remove("hidden");
+}
+
+function openStaffSplitModal() {
+  const profiles = buildStaffProfiles();
+  const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
+  if (!sel) return;
+
+  const thisYm = getTodayISO().slice(0, 7);
+  const rows = sel.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm).slice().reverse();
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+
+  document.getElementById("todayModalTitle").textContent = `รายการขายเดือนนี้ · ${sel.name}`;
+  document.getElementById("todayModalSubtitle").textContent = `${formatThaiMonthLabel(thisYm)} · ${rows.length} รายการ · รวม ${fmtTHB(total)}`;
+
+  const body = document.getElementById("todayModalBody");
+  if (!rows.length) {
+    body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในเดือนนี้</div>`;
+  } else {
+    const ptRows = rows.filter((r) => r.category === "PT");
+    const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+
+    const renderGroup = (title, items, isPt) => {
+      if (!items.length) return "";
+      return `
+        <div class="modal-group">
+          <div class="modal-group-header ${isPt ? "pt" : ""}">
+            <span>${title} (${items.length} รายการ)</span>
+          </div>
+          ${items
+            .map(
+              (r) => `
+            <div class="modal-tx-compact">
+              <span class="modal-tx-pkg">${r.package}</span>
+              <span class="modal-tx-staff tabular">${r.date.slice(5)}</span>
+              <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+      `;
+    };
+
+    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB (Membership)", mbRows, false);
+  }
+
+  document.getElementById("todaySalesModal").classList.remove("hidden");
+}
+
+function openStaffAttendModal() {
+  const profiles = buildStaffProfiles();
+  const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
+  if (!sel) return;
+
+  const thisYm = getTodayISO().slice(0, 7);
+  const dayMap = sel.checkinsByMonth.get(thisYm);
+  const entries = dayMap ? Array.from(dayMap.entries()).sort((a, b) => b[0].localeCompare(a[0])) : [];
+
+  document.getElementById("todayModalTitle").textContent = `รายการเข้างานเดือนนี้ · ${sel.name}`;
+  document.getElementById("todayModalSubtitle").textContent = `${formatThaiMonthLabel(thisYm)} · เข้างานทั้งหมด ${entries.length} วัน`;
+
+  const body = document.getElementById("todayModalBody");
+  if (!entries.length) {
+    body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีข้อมูลการเข้างานในเดือนนี้</div>`;
+  } else {
+    body.innerHTML = `
+      <div class="modal-group">
+        <div class="modal-group-header">
+          <span>วันที่เช็คอินเข้างาน (${entries.length} วัน)</span>
+        </div>
+        ${entries
+          .map(
+            ([dateIso, timeStr]) => `
+          <div class="modal-attend-row">
+            <span class="tabular" style="font-weight:600;color:var(--text)">${formatThaiDateShort(dateIso)}</span>
+            <span class="checkin-time">${timeStr} น.</span>
+          </div>
+        `
+          )
+          .join("")}
+      </div>
+    `;
   }
 
   document.getElementById("todaySalesModal").classList.remove("hidden");
@@ -340,14 +429,6 @@ function renderBusinessOverview() {
   document.getElementById("bizMtdDateBadge").textContent = `${monthStart.slice(5)} → ${today.slice(5)}`;
   document.getElementById("bizMtdTotal").textContent = fmtTHB(mtdTotal);
   document.getElementById("bizMtdTotalUnits").textContent = `${fmtNum(mtdTx.length)} รายการ`;
-
-  document.getElementById("bizMtdMb").textContent = fmtTHB(mtdMb);
-  document.getElementById("bizMtdMbUnits").textContent = `${fmtNum(mtdMbTx.length)} รายการ`;
-  document.getElementById("bizMtdMbPct").textContent = `${mbPct.toFixed(1)}%`;
-
-  document.getElementById("bizMtdPt").textContent = fmtTHB(mtdPt);
-  document.getElementById("bizMtdPtUnits").textContent = `${fmtNum(mtdPtTx.length)} รายการ`;
-  document.getElementById("bizMtdPtPct").textContent = `${ptPct.toFixed(1)}%`;
 
   renderBusinessPieChart(mtdPt, ptPct, mtdMb, mbPct);
   renderTargetPlanner(mtdTotal, mtdMb, mtdPt);
@@ -1311,34 +1392,16 @@ function renderStaffTab() {
     state.selectedStaff = profiles[0].name;
   }
 
-  // 1. Staff Selector Grid
-  const selectorGrid = document.getElementById("staffSelectorGrid");
-  selectorGrid.innerHTML = profiles
-    .map((p) => {
-      const attendThis = p.checkinsByMonth.get(thisYm)?.size || 0;
-      const isActive = p.name === state.selectedStaff;
-      const initial = p.name.charAt(0);
-      return `
-        <button class="staff-select-card ${isActive ? "active" : ""}" data-staff="${p.name}">
-          <div class="staff-card-top">
-            <span class="checkin-avatar" style="width:26px;height:26px;font-size:11px">${initial}</span>
-            <span class="staff-card-name">${p.name}</span>
-          </div>
-          <div class="staff-card-meta tabular">
-            <span>เดือนนี้ ${fmtTHB(p.salesThisMonth)}</span>
-            <span>${attendThis} วัน</span>
-          </div>
-        </button>
-      `;
-    })
-    .join("");
-
-  selectorGrid.querySelectorAll(".staff-select-card").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.selectedStaff = btn.dataset.staff;
-      renderStaffTab();
-    });
-  });
+  // 1. Staff Selector Dropdown (Name only — Desktop & Mobile)
+  const mobileSelect = document.getElementById("mobileStaffSelect");
+  if (mobileSelect) {
+    mobileSelect.innerHTML = profiles
+      .map((p) => {
+        const selectedAttr = p.name === state.selectedStaff ? "selected" : "";
+        return `<option value="${p.name}" ${selectedAttr}>${p.name}</option>`;
+      })
+      .join("");
+  }
 
   // 2. Selected Staff KPIs
   const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
@@ -1357,6 +1420,29 @@ function renderStaffTab() {
   document.getElementById("staffAllTimeRev").textContent = fmtTHB(sel.salesAll);
   document.getElementById("staffAllTimeUnits").textContent = `${fmtNum(sel.unitsAll)} รายการ`;
   document.getElementById("staffAllTimeSplit").textContent = `PT ${sel.ptUnits} · MB ${sel.mbUnits}`;
+
+  // Mobile MB / PT monthly breakdown for selected staff
+  const thisMonthSalesList = sel.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm);
+  const mbMonthList = thisMonthSalesList.filter((tx) => tx.category === "สมาชิก (MB)");
+  const ptMonthList = thisMonthSalesList.filter((tx) => tx.category === "PT");
+  const mbMonthRev = mbMonthList.reduce((s, t) => s + t.amount, 0);
+  const ptMonthRev = ptMonthList.reduce((s, t) => s + t.amount, 0);
+  const totMonthRev = mbMonthRev + ptMonthRev;
+  const mbMonthPct = totMonthRev > 0 ? (mbMonthRev / totMonthRev) * 100 : 0;
+  const ptMonthPct = totMonthRev > 0 ? (ptMonthRev / totMonthRev) * 100 : 0;
+
+  const splitBadge = document.getElementById("staffSplitMonthBadge");
+  if (splitBadge) splitBadge.textContent = formatThaiMonthLabel(thisYm);
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setTxt("staffMbMonthRev", fmtTHB(mbMonthRev));
+  setTxt("staffMbMonthUnits", `${fmtNum(mbMonthList.length)} รายการ`);
+  setTxt("staffMbMonthPct", `${mbMonthPct.toFixed(1)}%`);
+  setTxt("staffPtMonthRev", fmtTHB(ptMonthRev));
+  setTxt("staffPtMonthUnits", `${fmtNum(ptMonthList.length)} รายการ`);
+  setTxt("staffPtMonthPct", `${ptMonthPct.toFixed(1)}%`);
 
   const attendThisDays = sel.checkinsByMonth.get(thisYm)?.size || 0;
   document.getElementById("staffAttendThisMonth").textContent = `${attendThisDays} วัน`;
@@ -1599,6 +1685,18 @@ function initEvents() {
 
   const openTodayBtn = document.getElementById("openTodaySalesModalBtn");
   if (openTodayBtn) openTodayBtn.addEventListener("click", openTodaySalesModal);
+  const openStaffSplitBtn = document.getElementById("openStaffSplitModalBtn");
+  if (openStaffSplitBtn) openStaffSplitBtn.addEventListener("click", openStaffSplitModal);
+  const openStaffAttendBtn = document.getElementById("openStaffAttendModalBtn");
+  if (openStaffAttendBtn) {
+    openStaffAttendBtn.addEventListener("click", openStaffAttendModal);
+    openStaffAttendBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openStaffAttendModal();
+      }
+    });
+  }
   const refreshBtn = document.getElementById("refreshLiveBtn");
   if (refreshBtn) refreshBtn.addEventListener("click", () => loadAllData(true));
   const closeTodayBtn = document.getElementById("closeTodaySalesModalBtn");
@@ -1673,6 +1771,14 @@ function initEvents() {
       renderStaffTab();
     });
   });
+
+  const mobileStaffSelectEl = document.getElementById("mobileStaffSelect");
+  if (mobileStaffSelectEl) {
+    mobileStaffSelectEl.addEventListener("change", (e) => {
+      state.selectedStaff = e.target.value;
+      renderStaffTab();
+    });
+  }
 
   document.getElementById("prevPeriodBtn").addEventListener("click", () => stepActivePeriod(-1));
   document.getElementById("nextPeriodBtn").addEventListener("click", () => stepActivePeriod(1));

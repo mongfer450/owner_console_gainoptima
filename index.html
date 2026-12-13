@@ -194,41 +194,15 @@
             </div>
 
             <div class="biz-mtd-layout">
-              <div class="biz-kpi-stack">
-                <div class="biz-metric-box biz-metric-primary">
-                  <div class="kpi-header">
-                    <span class="kpi-label">ยอดขายรวมเดือนนี้</span>
-                    <span class="badge badge-gold" id="bizMtdDateBadge">MTD</span>
-                  </div>
-                  <div class="kpi-value tabular" id="bizMtdTotal">฿0</div>
-                  <div class="kpi-footer">
-                    <span class="pnl-pill gold" id="bizMtdTotalUnits">0 รายการ</span>
-                    <span class="kpi-muted">100.0% ของยอดเดือนนี้</span>
-                  </div>
+              <div class="biz-metric-box biz-metric-primary biz-total-hero">
+                <div class="kpi-header">
+                  <span class="kpi-label">ยอดขายรวมเดือนนี้</span>
+                  <span class="badge badge-gold" id="bizMtdDateBadge">MTD</span>
                 </div>
-
-                <div class="biz-metric-box">
-                  <div class="kpi-header">
-                    <span class="kpi-label">Membership (MB)</span>
-                    <span class="badge badge-neutral tabular" id="bizMtdMbPct">0.0%</span>
-                  </div>
-                  <div class="kpi-value tabular" id="bizMtdMb">฿0</div>
-                  <div class="kpi-footer">
-                    <span class="pnl-pill pos" id="bizMtdMbUnits">0 รายการ</span>
-                    <span class="kpi-muted">MB &amp; Day pass</span>
-                  </div>
-                </div>
-
-                <div class="biz-metric-box">
-                  <div class="kpi-header">
-                    <span class="kpi-label">Personal Training (PT)</span>
-                    <span class="badge badge-gold tabular" id="bizMtdPtPct">0.0%</span>
-                  </div>
-                  <div class="kpi-value tabular" id="bizMtdPt">฿0</div>
-                  <div class="kpi-footer">
-                    <span class="pnl-pill gold" id="bizMtdPtUnits">0 รายการ</span>
-                    <span class="kpi-muted">PT &amp; Hyrox sim</span>
-                  </div>
+                <div class="kpi-value tabular biz-hero-val" id="bizMtdTotal">฿0</div>
+                <div class="kpi-footer">
+                  <span class="pnl-pill gold" id="bizMtdTotalUnits">0 รายการ</span>
+                  <span class="kpi-muted">100.0% ของยอดเดือนนี้</span>
                 </div>
               </div>
 
@@ -318,8 +292,6 @@
                     <input type="date" id="todaySalesDateInput" class="input input-sm" aria-label="เลือกวันที่ยอดขาย" />
                     <button class="stepper-btn" id="salesNextDayBtn" title="วันถัดไป" aria-label="วันถัดไป">›</button>
                   </div>
-                  <span class="badge badge-gold tabular" id="todaySalesCountBadge">0 รายการ</span>
-                  <span class="pnl-pill gold tabular" id="todaySalesTotalBadge">฿0</span>
                 </div>
               </div>
 
@@ -590,16 +562,16 @@
 
         <!-- VIEW 4: STAFF PERFORMANCE & ATTENDANCE (การทำงานพนักงาน) -->
         <section id="view-staff" class="view">
-          <!-- Staff Selector Pills/Cards -->
+          <!-- Staff Selector Dropdown (Desktop & Mobile) -->
           <div class="card">
             <div class="card-header">
               <div>
                 <h2 class="card-title">เลือกดูข้อมูลพนักงานแต่ละคน</h2>
-                <p class="card-subtitle">คลิกชื่อพนักงานเพื่อดูยอดขาย รายชื่อลูกค้าที่ขายได้ และการเข้างานในแต่ละเดือน</p>
+                <p class="card-subtitle">เลือกชื่อพนักงานเพื่อดูยอดขายและการเข้างาน</p>
               </div>
               <span class="badge badge-gold tabular" id="staffTotalCountBadge">0 คน</span>
             </div>
-            <div class="staff-selector-grid" id="staffSelectorGrid"></div>
+            <select id="mobileStaffSelect" class="select staff-name-select" aria-label="เลือกชื่อพนักงาน"></select>
           </div>
 
           <!-- Selected Staff KPIs -->
@@ -616,7 +588,7 @@
               </div>
             </div>
 
-            <div class="card kpi-card">
+            <div class="card kpi-card staff-last-month-card">
               <div class="kpi-header">
                 <span class="kpi-label">ยอดขายเดือนที่แล้ว</span>
                 <span class="badge badge-neutral" id="staffLastMonthBadge">เดือนก่อน</span>
@@ -626,6 +598,34 @@
                 <span class="pnl-pill pos" id="staffLastMonthUnits">0 รายการ</span>
                 <span class="kpi-muted">ยอดปิดการขายเดือนก่อน</span>
               </div>
+            </div>
+
+            <div class="card kpi-card mobile-staff-split-card">
+              <div class="kpi-header">
+                <span class="kpi-label">ยอดขายเดือนนี้แยก MB · PT</span>
+                <span class="badge badge-gold" id="staffSplitMonthBadge">เดือนนี้</span>
+              </div>
+              <button type="button" class="today-sales-summary-btn staff-split-btn" id="openStaffSplitModalBtn" aria-label="ดูรายการแจกแจงยอดขายของพนักงาน">
+                <div class="staff-split-grid">
+                  <div class="staff-split-box">
+                    <div class="staff-split-top">
+                      <span class="staff-split-label">MB</span>
+                      <span class="badge badge-neutral tabular" id="staffMbMonthPct">0%</span>
+                    </div>
+                    <div class="staff-split-val tabular" id="staffMbMonthRev">฿0</div>
+                    <div class="staff-split-sub tabular" id="staffMbMonthUnits">0 รายการ</div>
+                  </div>
+                  <div class="staff-split-box staff-split-pt">
+                    <div class="staff-split-top">
+                      <span class="staff-split-label">PT</span>
+                      <span class="badge badge-gold tabular" id="staffPtMonthPct">0%</span>
+                    </div>
+                    <div class="staff-split-val tabular" id="staffPtMonthRev">฿0</div>
+                    <div class="staff-split-sub tabular" id="staffPtMonthUnits">0 รายการ</div>
+                  </div>
+                </div>
+                <div class="today-tap-hint">แตะเพื่อดูรายการแจกแจงยอดขาย ›</div>
+              </button>
             </div>
 
             <div class="card kpi-card">
@@ -640,7 +640,7 @@
               </div>
             </div>
 
-            <div class="card kpi-card">
+            <div class="card kpi-card staff-attend-clickable" id="openStaffAttendModalBtn" role="button" tabindex="0" aria-label="ดูรายการเข้างานเดือนนี้">
               <div class="kpi-header">
                 <span class="kpi-label">การเข้างานเดือนนี้</span>
                 <span class="badge badge-emerald" id="staffAttendMonthBadge">เดือนนี้</span>
@@ -650,6 +650,7 @@
                 <span class="pnl-pill pos" id="staffAttendAllTime">สะสม 0 ครั้ง</span>
                 <span class="kpi-muted" id="staffAttendAvgTime">เฉลี่ย —</span>
               </div>
+              <div class="today-tap-hint">แตะเพื่อดูรายการเข้างาน ›</div>
             </div>
           </div>
 
