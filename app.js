@@ -76,6 +76,7 @@ const state = {
     startDate: getMonthStartISO(),
     endDate: getTodayISO(),
     category: "ALL",
+    customerType: "ALL",
     timeBand: "ALL",
     preset: ""
   }
@@ -93,10 +94,10 @@ const I18N = {
     category: "หมวดหมู่",
     timeBand: "ช่วงเวลาที่ซื้อ",
     reset: "รีเซ็ต",
-    quickQueries: "หมวดด่วน:",
+    quickQueries: "กรองด่วน:",
     kpiRevenue: "ยอดขายรวม (รวม VAT)",
     kpiPtRev: "ยอดขาย PT",
-    kpiMbRev: "ยอดขาย Membership",
+    kpiMbRev: "ยอดขาย MB",
     kpiTodayRev: "ยอดขายวันนี้",
     categoryShare: "สัดส่วนรายได้ตามหมวด"
   },
@@ -114,7 +115,7 @@ const I18N = {
     quickQueries: "Quick Filter:",
     kpiRevenue: "Total Revenue (incl. VAT)",
     kpiPtRev: "PT Revenue",
-    kpiMbRev: "Membership Revenue",
+    kpiMbRev: "MB Revenue",
     kpiTodayRev: "Today's Revenue",
     categoryShare: "Revenue by Category"
   }
@@ -131,10 +132,17 @@ function fmtNum(n) {
 }
 
 function matchesNonDateFilters(tx) {
-  const { category, timeBand } = state.query;
+  const { category, customerType, timeBand } = state.query;
   if (category !== "ALL" && tx.category !== category) return false;
+  if (customerType !== "ALL" && (tx.customerType || "อื่นๆ") !== customerType) return false;
   if (timeBand !== "ALL" && tx.timeBand !== timeBand) return false;
   return true;
+}
+
+function renderNrTag(customerType) {
+  if (customerType === "New") return `<span class="nr-tag nr-tag-new">New</span>`;
+  if (customerType === "Renew") return `<span class="nr-tag nr-tag-renew">Renew</span>`;
+  return "";
 }
 
 function getFilteredTransactions() {
@@ -162,6 +170,11 @@ function aggregatePackages(txList) {
         category: tx.category,
         qUnits: 0,
         qBaht: 0,
+        newUnits: 0,
+        newBaht: 0,
+        renewUnits: 0,
+        renewBaht: 0,
+        otherUnits: 0,
         b00_06: [0, 0],
         b06_10: [0, 0],
         b10_14: [0, 0],
@@ -173,6 +186,15 @@ function aggregatePackages(txList) {
     const row = map.get(key);
     row.qUnits += 1;
     row.qBaht += tx.amount;
+    if (tx.customerType === "New") {
+      row.newUnits += 1;
+      row.newBaht += tx.amount;
+    } else if (tx.customerType === "Renew") {
+      row.renewUnits += 1;
+      row.renewBaht += tx.amount;
+    } else {
+      row.otherUnits += 1;
+    }
     if (row[tx.timeBand]) {
       row[tx.timeBand][0] += 1;
       row[tx.timeBand][1] += tx.amount;
@@ -219,7 +241,7 @@ function renderTodaySalesCard() {
   const targetDate = state.salesDate || today;
   const rows = ALL_TRANSACTIONS.filter((tx) => tx.date === targetDate).reverse();
   const total = rows.reduce((s, r) => s + r.amount, 0);
-  const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+  const mbRows = rows.filter((r) => r.category === "MB");
   const ptRows = rows.filter((r) => r.category === "PT");
   const mbTotal = mbRows.reduce((s, r) => s + r.amount, 0);
   const ptTotal = ptRows.reduce((s, r) => s + r.amount, 0);
@@ -286,7 +308,7 @@ function openTodaySalesModal() {
     body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในวันที่ ${targetDate}</div>`;
   } else {
     const ptRows = rows.filter((r) => r.category === "PT");
-    const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+    const mbRows = rows.filter((r) => r.category === "MB");
 
     const renderGroup = (title, items, isPt) => {
       if (!items.length) return "";
@@ -299,7 +321,7 @@ function openTodaySalesModal() {
             .map(
               (r) => `
             <div class="modal-tx-compact">
-              <span class="modal-tx-pkg">${r.package}</span>
+              <span class="modal-tx-pkg">${r.package} ${renderNrTag(r.customerType)}</span>
               <span class="modal-tx-staff">${r.staff}</span>
               <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
             </div>
@@ -310,7 +332,7 @@ function openTodaySalesModal() {
       `;
     };
 
-    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB (Membership)", mbRows, false);
+    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB", mbRows, false);
   }
 
   document.getElementById("todaySalesModal").classList.remove("hidden");
@@ -333,7 +355,7 @@ function openStaffSplitModal() {
     body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในเดือนนี้</div>`;
   } else {
     const ptRows = rows.filter((r) => r.category === "PT");
-    const mbRows = rows.filter((r) => r.category === "สมาชิก (MB)");
+    const mbRows = rows.filter((r) => r.category === "MB");
 
     const renderGroup = (title, items, isPt) => {
       if (!items.length) return "";
@@ -346,7 +368,7 @@ function openStaffSplitModal() {
             .map(
               (r) => `
             <div class="modal-tx-compact">
-              <span class="modal-tx-pkg">${r.package}</span>
+              <span class="modal-tx-pkg">${r.package} ${renderNrTag(r.customerType)}</span>
               <span class="modal-tx-staff tabular">${r.date.slice(5)}</span>
               <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
             </div>
@@ -357,7 +379,7 @@ function openStaffSplitModal() {
       `;
     };
 
-    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB (Membership)", mbRows, false);
+    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB", mbRows, false);
   }
 
   document.getElementById("todaySalesModal").classList.remove("hidden");
@@ -418,7 +440,7 @@ function renderBusinessOverview() {
   // 3. Current Month Revenue Overview (Total, MB, PT + Pie Chart + %)
   const mtdTx = getCurrentMonthTransactionsRaw();
   const mtdTotal = mtdTx.reduce((s, t) => s + t.amount, 0);
-  const mtdMbTx = mtdTx.filter((t) => t.category === "สมาชิก (MB)");
+  const mtdMbTx = mtdTx.filter((t) => t.category === "MB");
   const mtdPtTx = mtdTx.filter((t) => t.category === "PT");
   const mtdMb = mtdMbTx.reduce((s, t) => s + t.amount, 0);
   const mtdPt = mtdPtTx.reduce((s, t) => s + t.amount, 0);
@@ -432,6 +454,32 @@ function renderBusinessOverview() {
 
   renderBusinessPieChart(mtdPt, ptPct, mtdMb, mbPct);
   renderTargetPlanner(mtdTotal, mtdMb, mtdPt);
+
+  // New vs Renew MTD Breakdown
+  const newTx = mtdTx.filter((t) => t.customerType === "New");
+  const renewTx = mtdTx.filter((t) => t.customerType === "Renew");
+  const otherTx = mtdTx.filter((t) => t.customerType !== "New" && t.customerType !== "Renew");
+  const newRev = newTx.reduce((s, t) => s + t.amount, 0);
+  const renewRev = renewTx.reduce((s, t) => s + t.amount, 0);
+  const otherRev = otherTx.reduce((s, t) => s + t.amount, 0);
+
+  const setNr = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setNr("bizMtdNew", fmtTHB(newRev));
+  setNr("bizMtdNewUnits", `${fmtNum(newTx.length)} รายการ`);
+  setNr("bizMtdNewPct", `${(mtdTotal > 0 ? (newRev / mtdTotal) * 100 : 0).toFixed(1)}%`);
+
+  setNr("bizMtdRenew", fmtTHB(renewRev));
+  setNr("bizMtdRenewUnits", `${fmtNum(renewTx.length)} รายการ`);
+  setNr("bizMtdRenewPct", `${(mtdTotal > 0 ? (renewRev / mtdTotal) * 100 : 0).toFixed(1)}%`);
+
+  setNr("bizMtdOther", fmtTHB(otherRev));
+  setNr("bizMtdOtherUnits", `${fmtNum(otherTx.length)} รายการ`);
+  setNr("bizMtdOtherPct", `${(mtdTotal > 0 ? (otherRev / mtdTotal) * 100 : 0).toFixed(1)}%`);
+  const otherBox = document.getElementById("bizMtdOtherBox");
+  if (otherBox) otherBox.classList.toggle("hidden", otherTx.length === 0);
 }
 
 function getTargetStatusClass(pct) {
@@ -584,7 +632,7 @@ function renderBusinessPieChart(ptVal, ptPct, mbVal, mbPct) {
       <div class="pie-legend-top">
         <div class="legend-left">
           <span class="legend-dot" style="background:${mbColor};border:1px solid var(--border)"></span>
-          <span>MB (Membership)</span>
+          <span>MB</span>
         </div>
         <span class="tabular">${mbPct.toFixed(1)}%</span>
       </div>
@@ -726,13 +774,13 @@ function renderKPIs(txList, prevTxList, prevRange, pkgs) {
   const totalUnits = txList.length;
 
   const ptTx = txList.filter((t) => t.category === "PT");
-  const mbTx = txList.filter((t) => t.category === "สมาชิก (MB)");
+  const mbTx = txList.filter((t) => t.category === "MB");
   const ptBaht = ptTx.reduce((s, t) => s + t.amount, 0);
   const mbBaht = mbTx.reduce((s, t) => s + t.amount, 0);
 
   const prevTotal = prevTxList.reduce((s, t) => s + t.amount, 0);
   const prevPt = prevTxList.filter((t) => t.category === "PT").reduce((s, t) => s + t.amount, 0);
-  const prevMb = prevTxList.filter((t) => t.category === "สมาชิก (MB)").reduce((s, t) => s + t.amount, 0);
+  const prevMb = prevTxList.filter((t) => t.category === "MB").reduce((s, t) => s + t.amount, 0);
 
   const avgTicket = totalUnits > 0 ? totalBaht / totalUnits : 0;
   const ptShare = totalBaht > 0 ? (ptBaht / totalBaht) * 100 : 0;
@@ -790,6 +838,47 @@ function renderKPIs(txList, prevTxList, prevRange, pkgs) {
 
   document.getElementById("querySummaryText").textContent = `พบ ${pkgs.length} แพ็กเกจ (${fmtNum(totalUnits)} รายการ) จาก Google Sheet`;
   document.getElementById("querySummaryTotals").textContent = `${fmtNum(totalUnits)} หน่วย · ${fmtTHB(totalBaht)}`;
+
+  // New vs Renew Breakdown in Analytics & Packages
+  const newTx = txList.filter((t) => t.customerType === "New");
+  const renewTx = txList.filter((t) => t.customerType === "Renew");
+  const otherTx = txList.filter((t) => t.customerType !== "New" && t.customerType !== "Renew");
+  const newRev = newTx.reduce((s, t) => s + t.amount, 0);
+  const renewRev = renewTx.reduce((s, t) => s + t.amount, 0);
+  const otherRev = otherTx.reduce((s, t) => s + t.amount, 0);
+
+  const prevNewRev = prevTxList.filter((t) => t.customerType === "New").reduce((s, t) => s + t.amount, 0);
+  const prevRenewRev = prevTxList.filter((t) => t.customerType === "Renew").reduce((s, t) => s + t.amount, 0);
+  const prevOtherRev = prevTxList.filter((t) => t.customerType !== "New" && t.customerType !== "Renew").reduce((s, t) => s + t.amount, 0);
+
+  const setText = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = v;
+  };
+  const setHtml = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = v;
+  };
+
+  ["exp", "pkg"].forEach((p) => {
+    setText(`${p}NewRev`, fmtTHB(newRev));
+    setText(`${p}NewUnits`, `${fmtNum(newTx.length)} ${p === "pkg" ? "หน่วย" : "รายการ"}`);
+    setText(`${p}NewPct`, `${(totalBaht > 0 ? (newRev / totalBaht) * 100 : 0).toFixed(1)}%`);
+
+    setText(`${p}RenewRev`, fmtTHB(renewRev));
+    setText(`${p}RenewUnits`, `${fmtNum(renewTx.length)} ${p === "pkg" ? "หน่วย" : "รายการ"}`);
+    setText(`${p}RenewPct`, `${(totalBaht > 0 ? (renewRev / totalBaht) * 100 : 0).toFixed(1)}%`);
+
+    setText(`${p}OtherRev`, fmtTHB(otherRev));
+    setText(`${p}OtherUnits`, `${fmtNum(otherTx.length)} ${p === "pkg" ? "หน่วย" : "รายการ"}`);
+    setText(`${p}OtherPct`, `${(totalBaht > 0 ? (otherRev / totalBaht) * 100 : 0).toFixed(1)}%`);
+    const oBox = document.getElementById(`${p}OtherBox`);
+    if (oBox) oBox.classList.toggle("hidden", otherTx.length === 0);
+  });
+
+  setHtml("expNewDelta", formatDeltaHtml(newRev, prevNewRev));
+  setHtml("expRenewDelta", formatDeltaHtml(renewRev, prevRenewRev));
+  setHtml("expOtherDelta", formatDeltaHtml(otherRev, prevOtherRev));
 }
 
 const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -1074,8 +1163,8 @@ function renderDonutChart(pkgs) {
   const legend = document.getElementById("allocationLegend");
 
   const groups = [
-    { label: "PT (Personal Training)", key: "PT", color: "#d4af37" },
-    { label: "สมาชิก (Membership)", key: "สมาชิก (MB)", color: state.theme === "light" ? "#111111" : "#fafafa" }
+    { label: "PT", key: "PT", color: "#d4af37" },
+    { label: "MB", key: "MB", color: state.theme === "light" ? "#111111" : "#fafafa" }
   ];
 
   const total = pkgs.reduce((s, r) => s + r.qBaht, 0);
@@ -1129,10 +1218,17 @@ function renderTables(pkgs) {
 
   const rowHtml = (r) => {
     const share = totalBaht > 0 ? (r.qBaht / totalBaht) * 100 : 0;
+    const nrCell = [
+      r.newUnits > 0 ? `<span class="nr-tag nr-tag-new">New ${r.newUnits}</span>` : "",
+      r.renewUnits > 0 ? `<span class="nr-tag nr-tag-renew">Renew ${r.renewUnits}</span>` : ""
+    ]
+      .filter(Boolean)
+      .join(" ") || `<span style="color:var(--text-muted)">—</span>`;
     return `
       <tr>
         <td style="font-weight:600">${r.package}</td>
         <td><span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span></td>
+        <td><div class="pkg-cell-main">${nrCell}</div></td>
         <td class="text-right tabular">${fmtNum(r.qUnits)}</td>
         <td class="text-right tabular" style="font-weight:600">${fmtTHB(r.qBaht)}</td>
         <td class="text-right tabular">${fmtTHB(r.avg)}</td>
@@ -1146,7 +1242,7 @@ function renderTables(pkgs) {
     `;
   };
 
-  const emptyRow = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:24px">ไม่พบข้อมูลแพ็กเกจที่ตรงกับเงื่อนไข</td></tr>`;
+  const emptyRow = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px">ไม่พบข้อมูลแพ็กเกจที่ตรงกับเงื่อนไข</td></tr>`;
   document.getElementById("packagesTableBody").innerHTML = pkgs.length ? pkgs.map(rowHtml).join("") : emptyRow;
 
   const cellBand = (arr) => (arr[0] > 0 ? `${fmtNum(arr[0])} / ${fmtTHB(arr[1])}` : `<span style="color:var(--text-muted)">—</span>`);
@@ -1284,11 +1380,20 @@ function renderPackageHistogram(pkgs) {
       .map((r) => {
         const val = metric === "units" ? r.qUnits : r.qBaht;
         const pct = totalVal > 0 ? (val / totalVal) * 100 : 0;
+        const nrChips = [
+          r.newUnits > 0 ? `<span class="nr-tag nr-tag-new">New ${r.newUnits}</span>` : "",
+          r.renewUnits > 0 ? `<span class="nr-tag nr-tag-renew">Renew ${r.renewUnits}</span>` : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
         return `
           <div class="pkg-summary-item">
             <div class="pkg-summary-left">
               <span class="pkg-summary-name">${r.package}</span>
-              <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}" style="width:fit-content">${r.category}</span>
+              <div class="pkg-cell-main">
+                <span class="badge ${r.category === "PT" ? "badge-gold" : "badge-neutral"}">${r.category}</span>
+                ${nrChips}
+              </div>
             </div>
             <div class="pkg-summary-right tabular">
               <div class="pkg-summary-val">${metric === "units" ? `${fmtNum(r.qUnits)} หน่วย` : fmtTHB(r.qBaht)}</div>
@@ -1423,7 +1528,7 @@ function renderStaffTab() {
 
   // Mobile MB / PT monthly breakdown for selected staff
   const thisMonthSalesList = sel.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm);
-  const mbMonthList = thisMonthSalesList.filter((tx) => tx.category === "สมาชิก (MB)");
+  const mbMonthList = thisMonthSalesList.filter((tx) => tx.category === "MB");
   const ptMonthList = thisMonthSalesList.filter((tx) => tx.category === "PT");
   const mbMonthRev = mbMonthList.reduce((s, t) => s + t.amount, 0);
   const ptMonthRev = ptMonthList.reduce((s, t) => s + t.amount, 0);
@@ -1637,9 +1742,15 @@ function applyPreset(preset) {
   document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.toggle("active", c.dataset.preset === state.query.preset));
 
   state.query.category = "ALL";
+  state.query.customerType = "ALL";
   if (state.query.preset === "pt_only") state.query.category = "PT";
-  if (state.query.preset === "mb_only") state.query.category = "สมาชิก (MB)";
+  if (state.query.preset === "mb_only") state.query.category = "MB";
+  if (state.query.preset === "new_only") state.query.customerType = "New";
+  if (state.query.preset === "renew_only") state.query.customerType = "Renew";
+
   document.getElementById("categoryFilter").value = state.query.category;
+  const ctEl = document.getElementById("customerTypeFilter");
+  if (ctEl) ctEl.value = state.query.customerType;
 
   renderAll();
 }
@@ -1838,7 +1949,7 @@ function initEvents() {
     saveTargetState();
     const mtdTx = getCurrentMonthTransactionsRaw();
     const mtdTotal = mtdTx.reduce((s, t) => s + t.amount, 0);
-    const mtdMb = mtdTx.filter((t) => t.category === "สมาชิก (MB)").reduce((s, t) => s + t.amount, 0);
+    const mtdMb = mtdTx.filter((t) => t.category === "MB").reduce((s, t) => s + t.amount, 0);
     const mtdPt = mtdTx.filter((t) => t.category === "PT").reduce((s, t) => s + t.amount, 0);
     renderTargetPlanner(mtdTotal, mtdMb, mtdPt);
   };
@@ -1906,12 +2017,15 @@ function initEvents() {
   startEl.value = state.query.startDate;
   endEl.value = state.query.endDate;
 
-  ["startDateInput", "endDateInput", "categoryFilter", "timeBandFilter"].forEach((id) => {
-    document.getElementById(id).addEventListener("input", (e) => {
+  ["startDateInput", "endDateInput", "categoryFilter", "customerTypeFilter", "timeBandFilter"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("input", (e) => {
       const map = {
         startDateInput: "startDate",
         endDateInput: "endDate",
         categoryFilter: "category",
+        customerTypeFilter: "customerType",
         timeBandFilter: "timeBand"
       };
       let val = e.target.value;
@@ -1932,7 +2046,7 @@ function initEvents() {
         state.timeframe = "custom";
         document.querySelectorAll("#queryTimeframePills .pill-btn").forEach((b) => b.classList.remove("active"));
       }
-      if (id === "categoryFilter") {
+      if (id === "categoryFilter" || id === "customerTypeFilter") {
         state.query.preset = "";
         document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
       }
@@ -1942,9 +2056,12 @@ function initEvents() {
 
   document.getElementById("resetQueryBtn").addEventListener("click", () => {
     state.query.category = "ALL";
+    state.query.customerType = "ALL";
     state.query.timeBand = "ALL";
     state.query.preset = "";
     document.getElementById("categoryFilter").value = "ALL";
+    const ctEl = document.getElementById("customerTypeFilter");
+    if (ctEl) ctEl.value = "ALL";
     document.getElementById("timeBandFilter").value = "ALL";
     document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
     applyTimeframe("month");
@@ -2065,8 +2182,16 @@ function parseCheckinTimestamp(ts) {
 function normalizeCategoryLive(rawType, pkg) {
   const p = (pkg || "").toLowerCase();
   if (p.includes("hyrox")) return "PT";
-  if (p.includes("day pass") || p.includes("daypass")) return "สมาชิก (MB)";
-  return (rawType || "").trim().toUpperCase() === "PT" ? "PT" : "สมาชิก (MB)";
+  if (p.includes("day pass") || p.includes("daypass")) return "MB";
+  return (rawType || "").trim().toUpperCase() === "PT" ? "PT" : "MB";
+}
+
+function normalizeCustomerTypeLive(rawCustType, staffCol) {
+  const s = (rawCustType || "").trim().toLowerCase();
+  const st = (staffCol || "").trim().toLowerCase();
+  if (s === "new" || st === "new") return "New";
+  if (s === "renew" || s === "upgrade" || st === "renew") return "Renew";
+  return "อื่นๆ";
 }
 
 function parseRevenueCsv(csvText) {
@@ -2112,6 +2237,7 @@ function parseRevenueCsv(csvText) {
       hour: parsedTs.hour,
       timeBand: getTimeBandFromHour(parsedTs.hour),
       category: normalizeCategoryLive(cols[iType], pkg),
+      customerType: normalizeCustomerTypeLive(cols[iCustType], cols[iStaff]),
       package: pkg || "ไม่ระบุแพ็กเกจ",
       amount,
       payment: (cols[iPay] || "").trim() || "ไม่ระบุ",
@@ -2191,7 +2317,11 @@ async function loadAllData(manual = false) {
       ]);
       if (revRes.ok) {
         const revData = await revRes.json();
-        ALL_TRANSACTIONS = revData.transactions || [];
+        ALL_TRANSACTIONS = (revData.transactions || []).map((t) => ({
+          ...t,
+          category: t.category === "PT" ? "PT" : "MB",
+          customerType: t.customerType || "อื่นๆ"
+        }));
         SHEET_META = {
           source: revData.source || "Gain Optima — Revenue (Cached)",
           syncedAt: revData.syncedAt || "",

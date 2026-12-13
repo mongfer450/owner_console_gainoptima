@@ -142,9 +142,18 @@
             <div class="query-field">
               <label class="query-label" for="categoryFilter" data-i18n="category">หมวดหมู่</label>
               <select id="categoryFilter" class="select">
-                <option value="ALL">ทั้งหมด (All Categories)</option>
-                <option value="PT">PT (Personal Training)</option>
-                <option value="สมาชิก (MB)">สมาชิก (Membership)</option>
+                <option value="ALL">ทั้งหมด</option>
+                <option value="PT">PT</option>
+                <option value="MB">MB</option>
+              </select>
+            </div>
+            <div class="query-field">
+              <label class="query-label" for="customerTypeFilter">ประเภทลูกค้า</label>
+              <select id="customerTypeFilter" class="select">
+                <option value="ALL">ทั้งหมด (New + Renew)</option>
+                <option value="New">New (ลูกค้าใหม่)</option>
+                <option value="Renew">Renew (ต่ออายุ)</option>
+                <option value="อื่นๆ">อื่นๆ / Daypass</option>
               </select>
             </div>
             <div class="query-field">
@@ -173,9 +182,11 @@
             </div>
 
             <div class="tf-group">
-              <span class="preset-label" data-i18n="quickQueries">หมวดด่วน:</span>
+              <span class="preset-label" data-i18n="quickQueries">กรองด่วน:</span>
               <button class="chip" data-preset="pt_only">เฉพาะ PT</button>
-              <button class="chip" data-preset="mb_only">เฉพาะ Membership</button>
+              <button class="chip" data-preset="mb_only">เฉพาะ MB</button>
+              <button class="chip" data-preset="new_only">New</button>
+              <button class="chip" data-preset="renew_only">Renew</button>
             </div>
           </div>
         </section>
@@ -211,6 +222,34 @@
                 <div class="pie-legend" id="bizPieLegend"></div>
               </div>
             </div>
+
+            <!-- New vs Renew Breakdown Strip (Desktop & Mobile) -->
+            <div class="biz-nr-strip">
+              <div class="biz-nr-box biz-nr-new">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="badge badge-emerald tabular" id="bizMtdNewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="bizMtdNew">฿0</div>
+                <div class="biz-nr-sub tabular" id="bizMtdNewUnits">0 รายการ</div>
+              </div>
+              <div class="biz-nr-box biz-nr-renew">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="badge badge-gold tabular" id="bizMtdRenewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="bizMtdRenew">฿0</div>
+                <div class="biz-nr-sub tabular" id="bizMtdRenewUnits">0 รายการ</div>
+              </div>
+              <div class="biz-nr-box biz-nr-other" id="bizMtdOtherBox">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <span class="badge badge-neutral tabular" id="bizMtdOtherPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="bizMtdOther">฿0</div>
+                <div class="biz-nr-sub tabular" id="bizMtdOtherUnits">0 รายการ</div>
+              </div>
+            </div>
           </div>
 
           <!-- Dedicated Container: Monthly Target -->
@@ -244,7 +283,7 @@
               <!-- Target MB -->
               <div class="target-card-box">
                 <div class="target-card-head">
-                  <span class="kpi-label">Target Membership (MB)</span>
+                  <span class="kpi-label">Target MB</span>
                   <span class="status-badge tabular" id="mbTargetPct">0%</span>
                 </div>
                 <div class="inline-target-row">
@@ -402,7 +441,7 @@
 
             <div class="card kpi-card">
               <div class="kpi-header">
-                <span class="kpi-label" data-i18n="kpiMbRev">ยอดขาย Membership</span>
+                <span class="kpi-label" data-i18n="kpiMbRev">ยอดขาย MB</span>
                 <span class="badge badge-neutral" id="kpiMbShare">0%</span>
               </div>
               <div class="kpi-value tabular" id="kpiMbRevenue">฿0</div>
@@ -422,6 +461,45 @@
               <div class="kpi-footer">
                 <span class="pnl-pill pos" id="kpiCheckinsSub">0 รายการ</span>
                 <span class="kpi-muted" id="kpiPtUsedSub">อัปเดตล่าสุดจาก Sheet</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- New vs Renew Breakdown in Sales Analytics -->
+          <div class="card">
+            <div class="card-header" style="margin-bottom:10px">
+              <div>
+                <h2 class="card-title">จำแนกยอดขาย New · Renew</h2>
+                <p class="card-subtitle">คำนวณตามช่วงวันที่และตัวกรองปัจจุบัน พร้อมเทียบช่วงก่อนหน้า</p>
+              </div>
+            </div>
+            <div class="biz-nr-strip" style="margin-top:0;padding-top:0;border-top:none">
+              <div class="biz-nr-box biz-nr-new">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="badge badge-emerald tabular" id="expNewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="expNewRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="expNewUnits">0 รายการ</div>
+                <div class="kpi-compare-line tabular" id="expNewDelta">—</div>
+              </div>
+              <div class="biz-nr-box biz-nr-renew">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="badge badge-gold tabular" id="expRenewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="expRenewRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="expRenewUnits">0 รายการ</div>
+                <div class="kpi-compare-line tabular" id="expRenewDelta">—</div>
+              </div>
+              <div class="biz-nr-box biz-nr-other" id="expOtherBox">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <span class="badge badge-neutral tabular" id="expOtherPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="expOtherRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="expOtherUnits">0 รายการ</div>
+                <div class="kpi-compare-line tabular" id="expOtherDelta">—</div>
               </div>
             </div>
           </div>
@@ -512,7 +590,7 @@
               <div class="chart-header-right">
                 <div class="chart-legend-inline">
                   <span class="legend-chip"><span class="legend-swatch gold"></span>PT</span>
-                  <span class="legend-chip"><span class="legend-swatch mb"></span>Membership</span>
+                  <span class="legend-chip"><span class="legend-swatch mb"></span>MB</span>
                 </div>
                 <div class="timeframe-pills" id="pkgHistMetricPills">
                   <button class="pill-btn active" data-metric="baht">ยอดขาย (บาท)</button>
@@ -521,6 +599,32 @@
               </div>
             </div>
             <div class="histogram-wrap" id="pkgHistogramWrap"></div>
+            <div class="biz-nr-strip">
+              <div class="biz-nr-box biz-nr-new">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="badge badge-emerald tabular" id="pkgNewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="pkgNewRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="pkgNewUnits">0 หน่วย</div>
+              </div>
+              <div class="biz-nr-box biz-nr-renew">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="badge badge-gold tabular" id="pkgRenewPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="pkgRenewRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="pkgRenewUnits">0 หน่วย</div>
+              </div>
+              <div class="biz-nr-box biz-nr-other" id="pkgOtherBox">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <span class="badge badge-neutral tabular" id="pkgOtherPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="pkgOtherRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="pkgOtherUnits">0 หน่วย</div>
+              </div>
+            </div>
           </div>
 
           <!-- Compact Package Summary List (Always visible on mobile & desktop) -->
@@ -548,6 +652,7 @@
                   <tr>
                     <th data-sort="package">แพ็กเกจ</th>
                     <th data-sort="category">หมวดหมู่</th>
+                    <th>New / Renew</th>
                     <th class="text-right" data-sort="units">จำนวน (หน่วย)</th>
                     <th class="text-right" data-sort="baht">ยอดขาย (บาท)</th>
                     <th class="text-right" data-sort="avg">ราคาเฉลี่ย/หน่วย</th>
