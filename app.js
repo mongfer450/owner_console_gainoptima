@@ -66,6 +66,7 @@ const state = {
   timeframe: "month",
   pkgHistMetric: "baht",
   selectedStaff: "",
+  staffSelectedMonth: getTodayISO().slice(0, 7),
   staffSalesPeriod: "this_month",
   staffAttendMonth: getTodayISO().slice(0, 7),
   compareEnabled: true,
@@ -343,11 +344,11 @@ function openStaffSplitModal() {
   const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
   if (!sel) return;
 
-  const thisYm = getTodayISO().slice(0, 7);
+  const thisYm = state.staffSelectedMonth || getTodayISO().slice(0, 7);
   const rows = sel.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm).slice().reverse();
   const total = rows.reduce((s, r) => s + r.amount, 0);
 
-  document.getElementById("todayModalTitle").textContent = `รายการขายเดือนนี้ · ${sel.name}`;
+  document.getElementById("todayModalTitle").textContent = `รายการขาย ${formatThaiMonthLabel(thisYm)} · ${sel.name}`;
   document.getElementById("todayModalSubtitle").textContent = `${formatThaiMonthLabel(thisYm)} · ${rows.length} รายการ · รวม ${fmtTHB(total)}`;
 
   const body = document.getElementById("todayModalBody");
@@ -390,11 +391,11 @@ function openStaffAttendModal() {
   const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
   if (!sel) return;
 
-  const thisYm = getTodayISO().slice(0, 7);
+  const thisYm = state.staffSelectedMonth || getTodayISO().slice(0, 7);
   const dayMap = sel.checkinsByMonth.get(thisYm);
   const entries = dayMap ? Array.from(dayMap.entries()).sort((a, b) => b[0].localeCompare(a[0])) : [];
 
-  document.getElementById("todayModalTitle").textContent = `รายการเข้างานเดือนนี้ · ${sel.name}`;
+  document.getElementById("todayModalTitle").textContent = `รายการเข้างาน ${formatThaiMonthLabel(thisYm)} · ${sel.name}`;
   document.getElementById("todayModalSubtitle").textContent = `${formatThaiMonthLabel(thisYm)} · เข้างานทั้งหมด ${entries.length} วัน`;
 
   const body = document.getElementById("todayModalBody");
@@ -1423,8 +1424,7 @@ function normalizeStaffName(raw) {
 }
 
 function buildStaffProfiles() {
-  const today = getTodayISO();
-  const thisYm = today.slice(0, 7);
+  const thisYm = state.staffSelectedMonth || getTodayISO().slice(0, 7);
   const lastYm = shiftMonthISO(`${thisYm}-01`, -1).slice(0, 7);
 
   const map = new Map();
@@ -1484,31 +1484,107 @@ function buildStaffProfiles() {
   return Array.from(map.values()).sort((a, b) => b.salesThisMonth - a.salesThisMonth || b.salesAll - a.salesAll);
 }
 
+function stepStaffMonth(delta) {
+  const currentYm = getTodayISO().slice(0, 7);
+  const baseYm = state.staffSelectedMonth || currentYm;
+  const [y, m] = baseYm.split("-").map(Number);
+  const dt = new Date(y, m - 1 + delta, 1);
+  const targetYm = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+  if (targetYm > currentYm) return;
+  state.staffSelectedMonth = targetYm;
+  state.staffAttendMonth = targetYm;
+  renderStaffTab();
+}
+
 function renderStaffTab() {
   const profiles = buildStaffProfiles();
-  const today = getTodayISO();
-  const thisYm = today.slice(0, 7);
+  const currentYm = getTodayISO().slice(0, 7);
+  const thisYm = state.staffSelectedMonth || currentYm;
   const lastYm = shiftMonthISO(`${thisYm}-01`, -1).slice(0, 7);
+
+  const monthLabelEl = document.getElementById("staffActiveMonthLabel");
+  const nextMonthBtn = document.getElementById("staffNextMonthBtn");
+  if (monthLabelEl) monthLabelEl.textContent = formatThaiMonthLabel(thisYm);
+  if (nextMonthBtn) nextMonthBtn.disabled = thisYm >= currentYm;
 
   document.getElementById("staffTotalCountBadge").textContent = `${profiles.length} คน`;
   if (!profiles.length) return;
 
-  if (!state.selectedStaff || !profiles.some((p) => p.name === state.selectedStaff)) {
-    state.selectedStaff = profiles[0].name;
+  if (state.selectedStaff && !profiles.some((p) => p.name === state.selectedStaff)) {
+    state.selectedStaff = "";
   }
 
-  // 1. Staff Selector Dropdown (Name only — Desktop & Mobile)
+  // 1. Staff Selector Dropdown (Default "" = Leaderboard, plus individual staff names)
   const mobileSelect = document.getElementById("mobileStaffSelect");
   if (mobileSelect) {
-    mobileSelect.innerHTML = profiles
-      .map((p) => {
-        const selectedAttr = p.name === state.selectedStaff ? "selected" : "";
-        return `<option value="${p.name}" ${selectedAttr}>${p.name}</option>`;
-      })
-      .join("");
+    mobileSelect.innerHTML =
+      `<option value="" ${!state.selectedStaff ? "selected" : ""}>ทั้งหมด — Leaderboard</option>` +
+      profiles
+        .map((p) => {
+          const selectedAttr = p.name === state.selectedStaff ? "selected" : "";
+          return `<option value="${p.name}" ${selectedAttr}>${p.name}</option>`;
+        })
+        .join("");
   }
 
-  // 2. Selected Staff KPIs
+  const isIndividual = Boolean(state.selectedStaff);
+  const lbCard = document.getElementById("staffLeaderboardCard");
+  const indWrap = document.getElementById("staffIndividualWrap");
+  const backBtn = document.getElementById("backToLeaderboardBtn");
+  if (lbCard) lbCard.classList.toggle("hidden", isIndividual);
+  if (indWrap) indWrap.classList.toggle("hidden", !isIndividual);
+  if (backBtn) backBtn.classList.toggle("hidden", !isIndividual);
+
+  // Render Leaderboard (PT Sales Ranking for current month)
+  const lbMonthBadge = document.getElementById("staffLeaderboardMonthBadge");
+  if (lbMonthBadge) lbMonthBadge.textContent = formatThaiMonthLabel(thisYm);
+  const lbList = document.getElementById("staffLeaderboardList");
+  if (lbList) {
+    const lbItems = profiles
+      .map((p) => {
+        const mTx = p.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm);
+        const ptTx = mTx.filter((tx) => tx.category === "PT");
+        const mbTx = mTx.filter((tx) => tx.category === "MB");
+        const ptRev = ptTx.reduce((s, t) => s + t.amount, 0);
+        const mbRev = mbTx.reduce((s, t) => s + t.amount, 0);
+        return { name: p.name, ptRev, ptCount: ptTx.length, mbRev, totalRev: ptRev + mbRev };
+      })
+      .sort((a, b) => b.ptRev - a.ptRev || b.totalRev - a.totalRev);
+
+    lbList.innerHTML = lbItems
+      .map((item, idx) => {
+        const rank = idx + 1;
+        const rowCls = rank <= 3 ? `rank-${rank}` : "";
+        const rankCls = rank <= 3 ? `medal-${rank}` : "";
+        const rankLabel = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : String(rank);
+        const ptSub = item.ptCount > 0 ? `${item.ptCount} รายการ PT` : "";
+        return `
+          <button type="button" class="lb-row ${rowCls}" data-staff="${item.name}">
+            <div class="lb-left">
+              <span class="lb-rank ${rankCls} tabular">${rankLabel}</span>
+              <div class="lb-info">
+                <span class="lb-name">${item.name}</span>
+                <span class="lb-sub tabular">MB ${fmtTHB(item.mbRev)} · รวม ${fmtTHB(item.totalRev)}</span>
+              </div>
+            </div>
+            <div class="lb-right tabular">
+              <span class="lb-amount">${fmtTHB(item.ptRev)}</span>
+              ${ptSub ? `<span class="lb-delta">${ptSub}</span>` : ""}
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    lbList.querySelectorAll(".lb-row[data-staff]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.selectedStaff = btn.dataset.staff;
+        renderStaffTab();
+      });
+    });
+  }
+
+  // 2. Selected Staff KPIs (only populate when an individual staff is selected)
   const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
   document.getElementById("staffKpiNameLabel").textContent = `ยอดขายเดือนนี้ · ${sel.name}`;
   document.getElementById("staffThisMonthBadge").textContent = formatThaiMonthLabel(thisYm);
@@ -1890,6 +1966,19 @@ function initEvents() {
       renderStaffTab();
     });
   }
+
+  const backToLbBtn = document.getElementById("backToLeaderboardBtn");
+  if (backToLbBtn) {
+    backToLbBtn.addEventListener("click", () => {
+      state.selectedStaff = "";
+      renderStaffTab();
+    });
+  }
+
+  const staffPrevBtn = document.getElementById("staffPrevMonthBtn");
+  if (staffPrevBtn) staffPrevBtn.addEventListener("click", () => stepStaffMonth(-1));
+  const staffNextBtn = document.getElementById("staffNextMonthBtn");
+  if (staffNextBtn) staffNextBtn.addEventListener("click", () => stepStaffMonth(1));
 
   document.getElementById("prevPeriodBtn").addEventListener("click", () => stepActivePeriod(-1));
   document.getElementById("nextPeriodBtn").addEventListener("click", () => stepActivePeriod(1));

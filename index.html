@@ -667,18 +667,42 @@
 
         <!-- VIEW 4: STAFF PERFORMANCE & ATTENDANCE (การทำงานพนักงาน) -->
         <section id="view-staff" class="view">
-          <!-- Staff Selector Dropdown (Desktop & Mobile) -->
+          <!-- Staff Selector Dropdown + Month Stepper (Desktop & Mobile) -->
           <div class="card">
             <div class="card-header">
               <div>
                 <h2 class="card-title">เลือกดูข้อมูลพนักงานแต่ละคน</h2>
-                <p class="card-subtitle">เลือกชื่อพนักงานเพื่อดูยอดขายและการเข้างาน</p>
+                <p class="card-subtitle">เลือกชื่อพนักงานหรือเปลี่ยนเดือนเพื่อดูประวัติย้อนหลัง</p>
               </div>
-              <span class="badge badge-gold tabular" id="staffTotalCountBadge">0 คน</span>
+              <div class="today-summary-pills">
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="backToLeaderboardBtn">← Leaderboard</button>
+                <span class="badge badge-gold tabular" id="staffTotalCountBadge">0 คน</span>
+              </div>
             </div>
-            <select id="mobileStaffSelect" class="select staff-name-select" aria-label="เลือกชื่อพนักงาน"></select>
+            <div class="staff-controls-row">
+              <select id="mobileStaffSelect" class="select staff-name-select" aria-label="เลือกชื่อพนักงาน"></select>
+              <div class="staff-month-stepper">
+                <button type="button" class="stepper-btn" id="staffPrevMonthBtn" title="เดือนก่อนหน้า" aria-label="เดือนก่อนหน้า">‹</button>
+                <span class="staff-month-label tabular" id="staffActiveMonthLabel">ธ.ค. 2026</span>
+                <button type="button" class="stepper-btn" id="staffNextMonthBtn" title="เดือนถัดไป" aria-label="เดือนถัดไป">›</button>
+              </div>
+            </div>
           </div>
 
+          <!-- Staff Leaderboard (Shown when no individual staff is selected) -->
+          <div class="card leaderboard-card" id="staffLeaderboardCard">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">Leaderboard ยอดขาย PT</h2>
+                <p class="card-subtitle" id="staffLeaderboardSubtitle">จัดอันดับยอดขาย PT เดือนปัจจุบัน · แตะชื่อเพื่อดูรายละเอียดรายคน</p>
+              </div>
+              <span class="badge badge-gold" id="staffLeaderboardMonthBadge">เดือนนี้</span>
+            </div>
+            <div class="leaderboard-list" id="staffLeaderboardList"></div>
+          </div>
+
+          <!-- Individual Staff Details (Shown when a staff member is selected) -->
+          <div id="staffIndividualWrap" class="staff-individual-wrap hidden">
           <!-- Selected Staff KPIs -->
           <div class="kpi-grid">
             <div class="card kpi-card kpi-primary">
@@ -806,6 +830,7 @@
                 </table>
               </div>
             </div>
+          </div>
           </div>
 
           <!-- All Staff Summary Comparison Table -->
