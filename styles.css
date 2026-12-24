@@ -837,6 +837,102 @@ tr:hover td {
   font-size: 12px;
 }
 
+.checkin-summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.checkin-sum-pill,
+.attend-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.checkin-sum-pill.ontime,
+.attend-stat-pill.ontime {
+  background: var(--emerald-dim);
+  color: var(--emerald);
+}
+
+.checkin-sum-pill.late,
+.attend-stat-pill.late {
+  background: var(--rose-dim);
+  color: var(--rose);
+}
+
+.attend-stat-pill.absent {
+  background: rgba(217, 119, 6, 0.14);
+  color: #d97706;
+}
+
+[data-theme="dark"] .attend-stat-pill.absent {
+  color: #fbbf24;
+}
+
+.staff-attend-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.attend-month-mini-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.attend-mini-btn {
+  width: 24px;
+  height: 24px;
+  font-size: 14px;
+  border-radius: 6px;
+}
+
+.attend-compare-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.attend-month-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.attend-month-current {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.attend-month-prev {
+  opacity: 0.9;
+}
+
+.attend-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.attend-month-title {
+  font-weight: 700;
+  color: var(--text);
+}
+
 .checkin-list {
   display: flex;
   flex-direction: column;
@@ -847,6 +943,7 @@ tr:hover td {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
@@ -857,6 +954,58 @@ tr:hover td {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+}
+
+.checkin-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.checkin-shift {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.checkin-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.checkin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.checkin-status-ontime {
+  background: var(--emerald-dim);
+  color: var(--emerald);
+}
+
+.checkin-status-late {
+  background: var(--rose-dim);
+  color: var(--rose);
+}
+
+.checkin-status-absent {
+  background: rgba(217, 119, 6, 0.14);
+  color: #d97706;
+}
+
+[data-theme="dark"] .checkin-status-absent {
+  color: #fbbf24;
 }
 
 .checkin-avatar {
@@ -866,16 +1015,30 @@ tr:hover td {
   background: var(--gold-dim);
   color: var(--gold-bright);
   border: 1px solid rgba(212, 175, 55, 0.35);
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.02em;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 
 [data-theme="light"] .checkin-avatar {
   background: #111111;
   color: #f0cf65;
   border-color: #d4af37;
+}
+
+.checkin-avatar.role-admin {
+  background: var(--slate-pill);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+
+[data-theme="light"] .checkin-avatar.role-admin {
+  background: #f1f0ea;
+  color: #3f3f46;
+  border-color: #d4d0c5;
 }
 
 .checkin-name {
@@ -968,7 +1131,7 @@ tr:hover td {
 /* New vs Renew Breakdown Strip */
 .biz-nr-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
   margin-top: 14px;
   padding-top: 14px;
@@ -983,6 +1146,11 @@ tr:hover td {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.biz-nr-total {
+  border-color: rgba(212, 175, 55, 0.55);
+  background: linear-gradient(150deg, rgba(212, 175, 55, 0.12) 0%, var(--bg-surface) 75%);
 }
 
 .biz-nr-new {
@@ -1004,6 +1172,19 @@ tr:hover td {
   font-size: 12px;
   font-weight: 700;
   color: var(--text-secondary);
+}
+
+.biz-nr-label-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.biz-nr-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .biz-nr-val {
@@ -1042,6 +1223,7 @@ tr:hover td {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .biz-nr-total,
   .biz-nr-other {
     grid-column: 1 / -1;
   }
@@ -1220,57 +1402,6 @@ tr:hover td {
 }
 
 /* Staff Performance & Attendance Tab */
-.staff-selector-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px;
-}
-
-.staff-select-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 11px 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-  color: var(--text);
-  transition: all 0.15s ease;
-}
-
-.staff-select-card:hover {
-  border-color: var(--gold);
-  background: var(--bg-hover);
-}
-
-.staff-select-card.active {
-  border-color: var(--gold);
-  background: var(--gold-dim);
-  box-shadow: 0 0 0 1px var(--gold);
-}
-
-.staff-card-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.staff-card-name {
-  font-weight: 700;
-  font-size: 13.5px;
-}
-
-.staff-card-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-}
-
 .staff-detail-grid {
   display: grid;
   grid-template-columns: 1fr 1.45fr;
@@ -1387,38 +1518,15 @@ tr:hover td {
   display: none;
 }
 
-.mobile-data-toggle {
+.mobile-query-nav {
   display: none;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--gold);
-  background: var(--gold-dim);
-  color: var(--gold);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
 }
 
-[data-theme="light"] .mobile-data-toggle {
-  color: #8a6200;
-}
-
-body.mobile-data-mode .mobile-data-toggle {
-  background: #111111;
-  color: #f0cf65;
-  border-color: #111111;
-}
-
-[data-theme="dark"] body.mobile-data-mode .mobile-data-toggle {
-  background: var(--gold);
-  color: #09090b;
-  border-color: var(--gold);
+/* Today Sales Inline Breakdown (Mobile) */
+.today-sales-breakdown {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
 }
 
 /* Today Sales 3-Box Summary + Popup Modal */
@@ -1435,49 +1543,6 @@ body.mobile-data-mode .mobile-data-toggle {
   display: flex;
   flex-direction: column;
   gap: 6px;
-}
-
-.today-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.today-mini-box {
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  transition: border-color 0.15s ease;
-}
-
-.today-sales-summary-btn:hover .today-mini-box {
-  border-color: var(--gold);
-}
-
-.today-mini-primary {
-  border-color: rgba(212, 175, 55, 0.45);
-  background: linear-gradient(150deg, rgba(212, 175, 55, 0.12) 0%, var(--bg-surface) 75%);
-}
-
-.today-mini-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.today-mini-val {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.today-mini-sub {
-  font-size: 11px;
-  color: var(--text-secondary);
 }
 
 .today-tap-hint {
@@ -1963,10 +2028,6 @@ body.mobile-data-mode .mobile-data-toggle {
     overflow: visible;
   }
 
-  .mobile-data-toggle {
-    display: inline-flex;
-  }
-
   /* Mobile-only adjustments: Overview (Pie only for MB/PT + bigger text), Staff (MB/PT split, hide Last Month) */
   .sidebar [data-view="explorer"],
   .pkg-detail-table-card,
@@ -2009,7 +2070,7 @@ body.mobile-data-mode .mobile-data-toggle {
   /* New vs Renew Breakdown Strip */
 .biz-nr-strip {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 12px;
   margin-top: 14px;
   padding-top: 14px;
@@ -2024,6 +2085,11 @@ body.mobile-data-mode .mobile-data-toggle {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.biz-nr-total {
+  border-color: rgba(212, 175, 55, 0.55);
+  background: linear-gradient(150deg, rgba(212, 175, 55, 0.12) 0%, var(--bg-surface) 75%);
 }
 
 .biz-nr-new {
@@ -2045,6 +2111,19 @@ body.mobile-data-mode .mobile-data-toggle {
   font-size: 12px;
   font-weight: 700;
   color: var(--text-secondary);
+}
+
+.biz-nr-label-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.biz-nr-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 
 .biz-nr-val {
@@ -2083,6 +2162,7 @@ body.mobile-data-mode .mobile-data-toggle {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
+  .biz-nr-total,
   .biz-nr-other {
     grid-column: 1 / -1;
   }
@@ -2099,60 +2179,99 @@ body.mobile-data-mode .mobile-data-toggle {
     margin-top: 2px;
   }
 
-  /* Default Mobile Mode (Summary ONLY — keep Package metric toggle & Staff check-in readable!) */
-  body:not(.mobile-data-mode) #globalQueryBar,
-  body:not(.mobile-data-mode) #compareBanner,
-  body:not(.mobile-data-mode) .date-stepper,
-  body:not(.mobile-data-mode) .compact-slider,
-  body:not(.mobile-data-mode) .inline-pct-wrap,
-  body:not(.mobile-data-mode) #goToExplorerBtn,
-  body:not(.mobile-data-mode) #chartModePills,
-  body:not(.mobile-data-mode) #staffSalesFilterPills,
-  body:not(.mobile-data-mode) .notice-banner,
-  body:not(.mobile-data-mode) .today-sales-card .table-wrap,
-  body:not(.mobile-data-mode) .trend-hero-card,
-  body:not(.mobile-data-mode) #view-explorer > .card:last-child,
-  body:not(.mobile-data-mode) .pkg-detail-table-card,
-  body:not(.mobile-data-mode) .staff-detail-grid,
-  body:not(.mobile-data-mode) #view-staff > .card:last-child,
-  body:not(.mobile-data-mode) .btn-lang,
-  body:not(.mobile-data-mode) .theme-pill {
+  /* Mobile Clean Mode: keep summary cards, period arrows, & mobile filter nav; hide heavy desktop tables/controls */
+  #compareBanner,
+  .compact-slider,
+  .inline-pct-wrap,
+  #goToExplorerBtn,
+  #chartModePills,
+  #staffSalesFilterPills,
+  .notice-banner,
+  .today-sales-card .table-wrap,
+  .trend-hero-card,
+  #view-explorer > .card:last-child,
+  .pkg-detail-table-card,
+  .staff-detail-grid,
+  #view-staff > .card:last-child,
+  .btn-lang,
+  .theme-pill {
     display: none !important;
   }
 
-  body:not(.mobile-data-mode) .today-sales-summary-btn {
+  .today-sales-summary-btn {
     margin-bottom: 0;
   }
 
-  /* Readable 2-col compact Staff Check-in grid on Mobile */
-  .staff-checkin-card .checkin-list {
+  .today-sales-breakdown {
+    display: flex;
+  }
+
+  /* Mobile Date Steppers (Today Sales & Staff Check-in) */
+  .today-summary-pills .date-stepper {
+    width: 100%;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 36px 1fr 36px;
+    gap: 6px;
+  }
+
+  .checkin-header-controls {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+
+  .checkin-header-controls .date-stepper {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 36px 1fr 36px;
+    gap: 6px;
+  }
+
+  .date-stepper .stepper-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
+
+  .date-stepper .input-sm {
+    height: 36px;
+    width: 100%;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  /* Readable 1-col Staff Check-in list on Mobile (shows name, shift, time & on-time/late status) */
+  .staff-checkin-card .checkin-list {
+    display: flex;
+    flex-direction: column;
     gap: 8px;
   }
 
   .staff-checkin-card .checkin-row {
-    padding: 8px 10px;
-    gap: 6px;
+    padding: 9px 11px;
+    gap: 8px;
   }
 
   .staff-checkin-card .checkin-avatar {
-    width: 24px;
-    height: 24px;
-    font-size: 11px;
+    width: 28px;
+    height: 28px;
+    font-size: 10px;
     flex-shrink: 0;
   }
 
   .staff-checkin-card .checkin-name {
-    font-size: 12.5px;
+    font-size: 13px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .staff-checkin-card .checkin-time {
-    font-size: 11px;
-    padding: 2px 6px;
+    font-size: 11.5px;
+    padding: 2px 7px;
     flex-shrink: 0;
   }
 
@@ -2263,26 +2382,137 @@ body.mobile-data-mode .mobile-data-toggle {
     height: 32px;
   }
 
-  /* Query Bar on Mobile */
+  /* Mobile-friendly Compact Filter Head Nav */
   .query-bar {
-    padding: 12px;
-    gap: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .mobile-query-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mobile-period-bar {
+    display: grid;
+    grid-template-columns: 36px 1fr 36px 36px;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mobile-period-arrow {
+    width: 36px;
+    height: 36px;
+    font-size: 19px;
+  }
+
+  .mobile-period-display {
+    height: 36px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text);
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.15s ease;
+  }
+
+  .mobile-period-display:active,
+  .query-bar.filters-open .mobile-period-display {
+    border-color: var(--gold);
+  }
+
+  .mobile-period-range {
+    font-size: 12.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mobile-period-tf {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--gold);
+    background: var(--gold-dim);
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+  }
+
+  [data-theme="light"] .mobile-period-tf {
+    color: #8a6200;
+  }
+
+  .mobile-filter-toggle-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .query-bar.filters-open .mobile-filter-toggle-btn,
+  .mobile-filter-toggle-btn.has-filters {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: var(--gold-dim);
+  }
+
+  .mobile-filter-badge {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: var(--gold);
+    color: #09090b;
+    font-size: 10px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+    display: grid;
+    place-items: center;
   }
 
   .query-controls {
-    display: grid;
+    display: none;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     align-items: end;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .query-bar.filters-open .query-controls {
+    display: grid;
   }
 
   .date-range-stepper {
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: 32px 1fr 1fr 32px;
+    grid-template-columns: 1fr 1fr;
     align-items: end;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
+  }
+
+  .date-range-stepper .range-arrow-btn {
+    display: none;
   }
 
   .date-range-stepper .query-field {
@@ -2292,13 +2522,8 @@ body.mobile-data-mode .mobile-data-toggle {
   .date-range-stepper .input {
     width: 100%;
     min-width: 0;
-    padding: 0 6px;
-    font-size: 12px;
-  }
-
-  .range-arrow-btn {
-    width: 32px;
-    height: 36px;
+    padding: 0 8px;
+    font-size: 12.5px;
   }
 
   .query-controls .query-field {
@@ -2307,7 +2532,7 @@ body.mobile-data-mode .mobile-data-toggle {
 
   .query-controls .select {
     width: 100%;
-    font-size: 12px;
+    font-size: 12.5px;
   }
 
   #resetQueryBtn {
@@ -2318,12 +2543,30 @@ body.mobile-data-mode .mobile-data-toggle {
   .timeframe-bar {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
+    gap: 7px;
+  }
+
+  .timeframe-bar .preset-label {
+    display: none;
   }
 
   .tf-group {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  .tf-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tf-group .chip {
+    flex-shrink: 0;
+    padding: 5px 11px;
+    font-size: 12px;
   }
 
   #queryTimeframePills {
@@ -2335,6 +2578,7 @@ body.mobile-data-mode .mobile-data-toggle {
   #queryTimeframePills .pill-btn {
     text-align: center;
     padding: 6px 4px;
+    font-size: 12px;
   }
 
   /* Compare Banner on Mobile */
@@ -2416,25 +2660,12 @@ body.mobile-data-mode .mobile-data-toggle {
     font-size: 21px;
   }
 
-  .today-summary-pills,
-  .checkin-header-controls {
+  .today-summary-pills {
     width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
   }
 
   .compact-slider {
     height: 6px;
-  }
-
-  /* Staff Selector on Mobile */
-  .staff-selector-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .staff-select-card {
-    padding: 9px 10px;
   }
 }
 

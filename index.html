@@ -89,13 +89,6 @@
         </div>
 
         <div class="topbar-actions">
-          <button class="mobile-data-toggle" id="mobileDataModeBtn" aria-pressed="false">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke-linecap="round" />
-            </svg>
-            <span id="mobileDataModeLabel">โหมดดู Data</span>
-          </button>
-
           <button class="theme-pill" id="themeToggleBtn" title="Switch White-Gold / Black-Gold">
             <span id="themeBadgeDot">●</span>
             <span id="themeLabel">White · Gold</span>
@@ -126,6 +119,24 @@
       <main class="content">
         <!-- Global Sales Query Bar (Shown on Query & Packages views) -->
         <section class="query-bar hidden" id="globalQueryBar" aria-label="Sales Query Controls">
+          <!-- Mobile-only compact filter header nav -->
+          <div class="mobile-query-nav" id="mobileQueryNav">
+            <div class="mobile-period-bar">
+              <button type="button" class="stepper-btn mobile-period-arrow" id="mobilePrevPeriodBtn" title="ช่วงเวลาก่อนหน้า" aria-label="ช่วงเวลาก่อนหน้า">‹</button>
+              <button type="button" class="mobile-period-display" id="mobilePeriodDisplayBtn" aria-expanded="false" aria-controls="globalQueryBar">
+                <span class="mobile-period-range tabular" id="mobilePeriodRangeLabel">—</span>
+                <span class="mobile-period-tf" id="mobilePeriodTfLabel">เดือน</span>
+              </button>
+              <button type="button" class="stepper-btn mobile-period-arrow" id="mobileNextPeriodBtn" title="ช่วงเวลาถัดไป" aria-label="ช่วงเวลาถัดไป">›</button>
+              <button type="button" class="mobile-filter-toggle-btn" id="mobileFilterToggleBtn" aria-expanded="false" aria-label="ตัวกรองเพิ่มเติม">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round" />
+                </svg>
+                <span class="mobile-filter-badge hidden" id="mobileFilterActiveBadge">0</span>
+              </button>
+            </div>
+          </div>
+
           <div class="query-controls">
             <div class="date-range-stepper">
               <button class="stepper-btn range-arrow-btn" id="prevPeriodBtn" title="ช่วงเวลาก่อนหน้า" aria-label="ช่วงเวลาก่อนหน้า">‹</button>
@@ -150,16 +161,16 @@
             <div class="query-field">
               <label class="query-label" for="customerTypeFilter">ประเภทลูกค้า</label>
               <select id="customerTypeFilter" class="select">
-                <option value="ALL">ทั้งหมด (New + Renew)</option>
-                <option value="New">New (ลูกค้าใหม่)</option>
-                <option value="Renew">Renew (ต่ออายุ)</option>
-                <option value="อื่นๆ">อื่นๆ / Daypass</option>
+                <option value="ALL">ทั้งหมด</option>
+                <option value="New">New</option>
+                <option value="Renew">Renew</option>
+                <option value="อื่นๆ">อื่นๆ</option>
               </select>
             </div>
             <div class="query-field">
               <label class="query-label" for="timeBandFilter" data-i18n="timeBand">ช่วงเวลาที่ซื้อ</label>
               <select id="timeBandFilter" class="select">
-                <option value="ALL">ทุกช่วงเวลา (00:00–24:00)</option>
+                <option value="ALL">ทุกช่วงเวลา</option>
                 <option value="b06_10">06:00–10:00 (เช้า)</option>
                 <option value="b10_14">10:00–14:00 (กลางวัน)</option>
                 <option value="b14_18">14:00–18:00 (บ่าย–เย็น)</option>
@@ -183,10 +194,9 @@
 
             <div class="tf-group">
               <span class="preset-label" data-i18n="quickQueries">กรองด่วน:</span>
+              <button class="chip active" data-preset="all">ดูยอดรวม</button>
               <button class="chip" data-preset="pt_only">เฉพาะ PT</button>
               <button class="chip" data-preset="mb_only">เฉพาะ MB</button>
-              <button class="chip" data-preset="new_only">New</button>
-              <button class="chip" data-preset="renew_only">Renew</button>
             </div>
           </div>
         </section>
@@ -198,8 +208,7 @@
           <div class="card mtd-summary-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">ภาพรวมยอดขายเดือนนี้ (รวม · MB · PT)</h2>
-                <p class="card-subtitle" id="bizMtdSubtitle">สรุปยอดขายตั้งแต่ต้นเดือนจนถึงวันนี้ แยกแจกแจงเป็น Pie Chart และ %</p>
+                <h2 class="card-title">ภาพรวมยอดขายเดือนนี้</h2>
               </div>
               <button class="btn btn-ghost btn-sm" id="goToExplorerBtn">เปิดหน้าวิเคราะห์ยอดขาย →</button>
             </div>
@@ -227,7 +236,7 @@
             <div class="biz-nr-strip">
               <div class="biz-nr-box biz-nr-new">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="biz-nr-label">New</span>
                   <span class="badge badge-emerald tabular" id="bizMtdNewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="bizMtdNew">฿0</div>
@@ -235,7 +244,7 @@
               </div>
               <div class="biz-nr-box biz-nr-renew">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="biz-nr-label">Renew</span>
                   <span class="badge badge-gold tabular" id="bizMtdRenewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="bizMtdRenew">฿0</div>
@@ -243,7 +252,10 @@
               </div>
               <div class="biz-nr-box biz-nr-other" id="bizMtdOtherBox">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <div class="biz-nr-label-group">
+                    <span class="biz-nr-label">อื่นๆ</span>
+                    <span class="biz-nr-hint">Day Pass · ไม่ระบุ New/Renew</span>
+                  </div>
                   <span class="badge badge-neutral tabular" id="bizMtdOtherPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="bizMtdOther">฿0</div>
@@ -256,8 +268,7 @@
           <div class="card target-section-card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">เป้าหมายยอดขายเดือนนี้ (Target)</h2>
-                <p class="card-subtitle">ปรับเป้ายอดขายรวมและสัดส่วน MB / PT ได้ทันที · สีแดง (&lt;70%) · สีเหลือง (70–99%) · สีเขียว (≥100%)</p>
+                <h2 class="card-title">เป้าหมายยอดขายเดือนนี้</h2>
               </div>
               <span class="badge badge-neutral tabular" id="targetDaysLeftLabel">เหลือ 0 วัน</span>
             </div>
@@ -300,7 +311,7 @@
               <!-- Target PT -->
               <div class="target-card-box">
                 <div class="target-card-head">
-                  <span class="kpi-label">Target Personal Training (PT)</span>
+                  <span class="kpi-label">Target PT</span>
                   <span class="status-badge tabular" id="ptTargetPct">0%</span>
                 </div>
                 <div class="inline-target-row">
@@ -334,27 +345,8 @@
                 </div>
               </div>
 
-              <!-- Clickable 3-Box Summary (Total / MB / PT) → opens breakdown popup -->
-              <button type="button" class="today-sales-summary-btn" id="openTodaySalesModalBtn" aria-label="ดูรายการแจกแจงยอดขายวันนี้">
-                <div class="today-mini-grid">
-                  <div class="today-mini-box today-mini-primary">
-                    <span class="today-mini-label">ยอดรวมวันนี้</span>
-                    <span class="today-mini-val tabular" id="todaySumTotal">฿0</span>
-                    <span class="today-mini-sub tabular" id="todaySumTotalUnits">0 รายการ</span>
-                  </div>
-                  <div class="today-mini-box">
-                    <span class="today-mini-label">MB</span>
-                    <span class="today-mini-val tabular" id="todaySumMb">฿0</span>
-                    <span class="today-mini-sub tabular" id="todaySumMbUnits">0 รายการ</span>
-                  </div>
-                  <div class="today-mini-box">
-                    <span class="today-mini-label">PT</span>
-                    <span class="today-mini-val tabular" id="todaySumPt">฿0</span>
-                    <span class="today-mini-sub tabular" id="todaySumPtUnits">0 รายการ</span>
-                  </div>
-                </div>
-                <div class="today-tap-hint">แตะเพื่อดูรายการแจกแจงยอดขาย ›</div>
-              </button>
+              <!-- Mobile-friendly inline itemized breakdown (shown on mobile; desktop uses table below) -->
+              <div class="today-sales-breakdown" id="todaySalesBreakdown"></div>
 
               <div class="table-wrap">
                 <table>
@@ -386,6 +378,10 @@
                   </div>
                   <span class="badge badge-emerald tabular" id="staffCheckinCountBadge">0 คน</span>
                 </div>
+              </div>
+              <div class="checkin-summary-bar hidden" id="staffCheckinSummaryBar">
+                <span class="checkin-sum-pill ontime tabular" id="checkinOntimeCount">ตรงเวลา 0</span>
+                <span class="checkin-sum-pill late tabular" id="checkinLateCount">มาสาย 0</span>
               </div>
               <div class="checkin-list" id="staffCheckinList"></div>
             </div>
@@ -476,7 +472,7 @@
             <div class="biz-nr-strip" style="margin-top:0;padding-top:0;border-top:none">
               <div class="biz-nr-box biz-nr-new">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="biz-nr-label">New</span>
                   <span class="badge badge-emerald tabular" id="expNewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="expNewRev">฿0</div>
@@ -485,7 +481,7 @@
               </div>
               <div class="biz-nr-box biz-nr-renew">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="biz-nr-label">Renew</span>
                   <span class="badge badge-gold tabular" id="expRenewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="expRenewRev">฿0</div>
@@ -494,7 +490,10 @@
               </div>
               <div class="biz-nr-box biz-nr-other" id="expOtherBox">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <div class="biz-nr-label-group">
+                    <span class="biz-nr-label">อื่นๆ</span>
+                    <span class="biz-nr-hint">Day Pass · ไม่ระบุ New/Renew</span>
+                  </div>
                   <span class="badge badge-neutral tabular" id="expOtherPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="expOtherRev">฿0</div>
@@ -512,7 +511,7 @@
                   <h2 class="card-title" id="trendChartTitle">แนวโน้มยอดขายรายวัน</h2>
                   <span class="badge badge-gold tabular" id="chartActiveRangeBadge">—</span>
                 </div>
-                <p class="card-subtitle" id="chartHoverMeta">เลื่อนเมาส์บนกราฟเพื่อดูยอดขายแต่ละวัน</p>
+                <p class="card-subtitle" id="chartHoverMeta"></p>
               </div>
               <div class="chart-header-right">
                 <div class="chart-legend-inline">
@@ -550,7 +549,7 @@
           <div class="card">
             <div class="card-header">
               <div>
-                <h2 class="card-title">ตารางวิเคราะห์ยอดขายตามช่วงเวลา (Time-Band Matrix)</h2>
+                <h2 class="card-title">ตารางวิเคราะห์ยอดขายตามช่วงเวลา</h2>
                 <p class="card-subtitle" id="overviewTableSubtitle">แสดงตามตัวกรองปัจจุบัน</p>
               </div>
             </div>
@@ -582,10 +581,10 @@
             <div class="card-header">
               <div>
                 <div class="chart-title-row">
-                  <h2 class="card-title">กราฟแจกแจงยอดขายตามแพ็กเกจ (Histogram)</h2>
+                  <h2 class="card-title">กราฟยอดขายตามแพ็กเกจ</h2>
                   <span class="badge badge-gold tabular" id="pkgHistRangeBadge">—</span>
                 </div>
-                <p class="card-subtitle" id="pkgHistHoverMeta">เลื่อนเมาส์บนแท่งกราฟเพื่อดูรายละเอียดแต่ละแพ็กเกจ</p>
+                <p class="card-subtitle" id="pkgHistHoverMeta"></p>
               </div>
               <div class="chart-header-right">
                 <div class="chart-legend-inline">
@@ -600,9 +599,17 @@
             </div>
             <div class="histogram-wrap" id="pkgHistogramWrap"></div>
             <div class="biz-nr-strip">
+              <div class="biz-nr-box biz-nr-total">
+                <div class="biz-nr-top">
+                  <span class="biz-nr-label">ยอดรวม (New + Renew)</span>
+                  <span class="badge badge-gold tabular" id="pkgNrTotalPct">0.0%</span>
+                </div>
+                <div class="biz-nr-val tabular" id="pkgNrTotalRev">฿0</div>
+                <div class="biz-nr-sub tabular" id="pkgNrTotalUnits">0 หน่วย</div>
+              </div>
               <div class="biz-nr-box biz-nr-new">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">New (ลูกค้าใหม่)</span>
+                  <span class="biz-nr-label">New</span>
                   <span class="badge badge-emerald tabular" id="pkgNewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="pkgNewRev">฿0</div>
@@ -610,7 +617,7 @@
               </div>
               <div class="biz-nr-box biz-nr-renew">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">Renew (ต่ออายุ)</span>
+                  <span class="biz-nr-label">Renew</span>
                   <span class="badge badge-gold tabular" id="pkgRenewPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="pkgRenewRev">฿0</div>
@@ -618,7 +625,10 @@
               </div>
               <div class="biz-nr-box biz-nr-other" id="pkgOtherBox">
                 <div class="biz-nr-top">
-                  <span class="biz-nr-label">อื่นๆ / Daypass</span>
+                  <div class="biz-nr-label-group">
+                    <span class="biz-nr-label">อื่นๆ</span>
+                    <span class="biz-nr-hint">Day Pass · ไม่ระบุ New/Renew</span>
+                  </div>
                   <span class="badge badge-neutral tabular" id="pkgOtherPct">0.0%</span>
                 </div>
                 <div class="biz-nr-val tabular" id="pkgOtherRev">฿0</div>
@@ -767,17 +777,58 @@
                 <span class="pnl-pill gold" id="staffAllTimeUnits">0 รายการ</span>
                 <span class="kpi-muted" id="staffAllTimeSplit">PT 0 · MB 0</span>
               </div>
+              <div class="staff-split-grid" style="margin-top:4px">
+                <div class="staff-split-box">
+                  <div class="staff-split-top">
+                    <span class="staff-split-label">MB</span>
+                    <span class="badge badge-neutral tabular" id="staffAllTimeMbPct">0%</span>
+                  </div>
+                  <div class="staff-split-val tabular" id="staffAllTimeMbRev">฿0</div>
+                  <div class="staff-split-sub tabular" id="staffAllTimeMbUnits">0 รายการ</div>
+                </div>
+                <div class="staff-split-box staff-split-pt">
+                  <div class="staff-split-top">
+                    <span class="staff-split-label">PT</span>
+                    <span class="badge badge-gold tabular" id="staffAllTimePtPct">0%</span>
+                  </div>
+                  <div class="staff-split-val tabular" id="staffAllTimePtRev">฿0</div>
+                  <div class="staff-split-sub tabular" id="staffAllTimePtUnits">0 รายการ</div>
+                </div>
+              </div>
             </div>
 
-            <div class="card kpi-card staff-attend-clickable" id="openStaffAttendModalBtn" role="button" tabindex="0" aria-label="ดูรายการเข้างานเดือนนี้">
+            <div class="card kpi-card staff-attend-clickable" id="openStaffAttendModalBtn" role="button" tabindex="0" aria-label="ดูรายการเข้างาน">
               <div class="kpi-header">
-                <span class="kpi-label">การเข้างานเดือนนี้</span>
-                <span class="badge badge-emerald" id="staffAttendMonthBadge">เดือนนี้</span>
+                <span class="kpi-label">การเข้างาน</span>
+                <div class="attend-month-mini-stepper" id="attendMiniStepper">
+                  <button type="button" class="stepper-btn attend-mini-btn" id="attendPrevMonthBtn" title="เดือนก่อนหน้า" aria-label="เดือนก่อนหน้า">‹</button>
+                  <span class="badge badge-emerald tabular" id="staffAttendMonthBadge">เดือนนี้</span>
+                  <button type="button" class="stepper-btn attend-mini-btn" id="attendNextMonthBtn" title="เดือนถัดไป" aria-label="เดือนถัดไป">›</button>
+                </div>
               </div>
-              <div class="kpi-value tabular" id="staffAttendThisMonth">0 วัน</div>
-              <div class="kpi-footer">
-                <span class="pnl-pill pos" id="staffAttendAllTime">สะสม 0 ครั้ง</span>
-                <span class="kpi-muted" id="staffAttendAvgTime">เฉลี่ย —</span>
+              <div class="attend-compare-grid">
+                <div class="attend-month-box attend-month-current">
+                  <div class="attend-month-head">
+                    <span class="attend-month-title" id="staffAttendCurrLabel">เดือนนี้</span>
+                    <span class="kpi-muted tabular" id="staffAttendAvgTime">เฉลี่ย —</span>
+                  </div>
+                  <div class="staff-attend-stats">
+                    <span class="attend-stat-pill ontime tabular" id="staffAttendPresentPill">เข้างาน 0</span>
+                    <span class="attend-stat-pill late tabular" id="staffAttendLatePill">สาย 0</span>
+                    <span class="attend-stat-pill absent tabular" id="staffAttendAbsentPill">ขาด 0</span>
+                  </div>
+                </div>
+                <div class="attend-month-box attend-month-prev">
+                  <div class="attend-month-head">
+                    <span class="attend-month-title" id="staffAttendPrevLabel">เดือนก่อน</span>
+                    <span class="kpi-muted tabular" id="staffAttendPrevAvgTime">0 วัน</span>
+                  </div>
+                  <div class="staff-attend-stats">
+                    <span class="attend-stat-pill ontime tabular" id="staffAttendPrevPresentPill">เข้างาน 0</span>
+                    <span class="attend-stat-pill late tabular" id="staffAttendPrevLatePill">สาย 0</span>
+                    <span class="attend-stat-pill absent tabular" id="staffAttendPrevAbsentPill">ขาด 0</span>
+                  </div>
+                </div>
               </div>
               <div class="today-tap-hint">แตะเพื่อดูรายการเข้างาน ›</div>
             </div>
@@ -849,8 +900,9 @@
                     <th class="text-right">ยอดขายเดือนนี้</th>
                     <th class="text-right">ยอดขายเดือนที่แล้ว</th>
                     <th class="text-right">ยอดขายทั้งหมด</th>
-                    <th class="text-right">เข้างานเดือนนี้</th>
-                    <th class="text-right">เข้างานเดือนที่แล้ว</th>
+                    <th class="text-right">เข้างาน</th>
+                    <th class="text-right">สาย</th>
+                    <th class="text-right">ขาด</th>
                   </tr>
                 </thead>
                 <tbody id="allStaffSummaryBody"></tbody>

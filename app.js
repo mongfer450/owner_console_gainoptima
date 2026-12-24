@@ -1,6 +1,17 @@
-// Gain Optima Owner Console — Live Data from Google Sheets (Revenue + Staff Check-in)
+// Gain Optima Owner Console — Live Data from Google Sheets (Revenue + Attendance_System)
 let ALL_TRANSACTIONS = [];
 let ALL_STAFF_CHECKINS = [];
+let ALL_STAFF_ROSTER = [];
+let STAFF_ROLES = {
+  ปาลิ: "admin",
+  เมล: "pt",
+  คอปเตอร์: "pt",
+  ดีม: "pt",
+  ปราย: "pt",
+  แก้ม: "pt",
+  ตั้ว: "pt",
+  โอ้ต: "pt"
+};
 let SHEET_META = { source: "Gain Optima — Revenue (DATA2)", syncedAt: "", totalRows: 0 };
 
 function getTodayISO() {
@@ -79,7 +90,7 @@ const state = {
     category: "ALL",
     customerType: "ALL",
     timeBand: "ALL",
-    preset: ""
+    preset: "all"
   }
 };
 
@@ -242,24 +253,49 @@ function renderTodaySalesCard() {
   const targetDate = state.salesDate || today;
   const rows = ALL_TRANSACTIONS.filter((tx) => tx.date === targetDate).reverse();
   const total = rows.reduce((s, r) => s + r.amount, 0);
-  const mbRows = rows.filter((r) => r.category === "MB");
-  const ptRows = rows.filter((r) => r.category === "PT");
-  const mbTotal = mbRows.reduce((s, r) => s + r.amount, 0);
-  const ptTotal = ptRows.reduce((s, r) => s + r.amount, 0);
 
   document.getElementById("todaySalesTitle").textContent =
     targetDate === today ? "ข้อมูลยอดขายวันนี้" : "ข้อมูลยอดขายรายวัน";
-  document.getElementById("todaySalesSubtitle").textContent = `วันที่ ${targetDate} · แตะสรุปเพื่อดูรายการแจกแจง`;
-
-  document.getElementById("todaySumTotal").textContent = fmtTHB(total);
-  document.getElementById("todaySumTotalUnits").textContent = `${rows.length} รายการ`;
-  document.getElementById("todaySumMb").textContent = fmtTHB(mbTotal);
-  document.getElementById("todaySumMbUnits").textContent = `${mbRows.length} รายการ`;
-  document.getElementById("todaySumPt").textContent = fmtTHB(ptTotal);
-  document.getElementById("todaySumPtUnits").textContent = `${ptRows.length} รายการ`;
+  document.getElementById("todaySalesSubtitle").textContent =
+    `วันที่ ${targetDate} · ${rows.length} รายการ · รวม ${fmtTHB(total)}`;
 
   const nextBtn = document.getElementById("salesNextDayBtn");
   if (nextBtn) nextBtn.disabled = targetDate >= today;
+
+  // Mobile inline itemized breakdown (grouped by PT & MB)
+  const breakdownEl = document.getElementById("todaySalesBreakdown");
+  if (breakdownEl) {
+    if (!rows.length) {
+      breakdownEl.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในวันที่ ${targetDate}</div>`;
+    } else {
+      const ptRows = rows.filter((r) => r.category === "PT");
+      const mbRows = rows.filter((r) => r.category === "MB");
+      const renderGroup = (title, items, isPt) => {
+        if (!items.length) return "";
+        const groupSum = items.reduce((s, r) => s + r.amount, 0);
+        return `
+          <div class="modal-group">
+            <div class="modal-group-header ${isPt ? "pt" : ""}">
+              <span>${title} (${items.length} รายการ)</span>
+              <span class="tabular">${fmtTHB(groupSum)}</span>
+            </div>
+            ${items
+              .map(
+                (r) => `
+              <div class="modal-tx-compact">
+                <span class="modal-tx-pkg">${r.package} ${renderNrTag(r.customerType)}</span>
+                <span class="modal-tx-staff">${r.staff}</span>
+                <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
+              </div>
+            `
+              )
+              .join("")}
+          </div>
+        `;
+      };
+      breakdownEl.innerHTML = renderGroup("PT", ptRows, true) + renderGroup("MB", mbRows, false);
+    }
+  }
 
   const tbody = document.getElementById("todaySalesTableBody");
   if (!rows.length) {
@@ -292,51 +328,6 @@ function renderTodaySalesCard() {
       `;
     })
     .join("");
-}
-
-function openTodaySalesModal() {
-  const today = getTodayISO();
-  const targetDate = state.salesDate || today;
-  const rows = ALL_TRANSACTIONS.filter((tx) => tx.date === targetDate).reverse();
-  const total = rows.reduce((s, r) => s + r.amount, 0);
-
-  document.getElementById("todayModalTitle").textContent =
-    targetDate === today ? "รายการแจกแจงยอดขายวันนี้" : `รายการแจกแจงยอดขาย (${targetDate})`;
-  document.getElementById("todayModalSubtitle").textContent = `${targetDate} · ${rows.length} รายการ · รวม ${fmtTHB(total)}`;
-
-  const body = document.getElementById("todayModalBody");
-  if (!rows.length) {
-    body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีรายการขายในวันที่ ${targetDate}</div>`;
-  } else {
-    const ptRows = rows.filter((r) => r.category === "PT");
-    const mbRows = rows.filter((r) => r.category === "MB");
-
-    const renderGroup = (title, items, isPt) => {
-      if (!items.length) return "";
-      return `
-        <div class="modal-group">
-          <div class="modal-group-header ${isPt ? "pt" : ""}">
-            <span>${title} (${items.length} รายการ)</span>
-          </div>
-          ${items
-            .map(
-              (r) => `
-            <div class="modal-tx-compact">
-              <span class="modal-tx-pkg">${r.package} ${renderNrTag(r.customerType)}</span>
-              <span class="modal-tx-staff">${r.staff}</span>
-              <span class="modal-tx-amt tabular">${fmtTHB(r.amount)}</span>
-            </div>
-          `
-            )
-            .join("")}
-        </div>
-      `;
-    };
-
-    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB", mbRows, false);
-  }
-
-  document.getElementById("todaySalesModal").classList.remove("hidden");
 }
 
 function openStaffSplitModal() {
@@ -380,7 +371,7 @@ function openStaffSplitModal() {
       `;
     };
 
-    body.innerHTML = renderGroup("PT (Personal Training)", ptRows, true) + renderGroup("MB", mbRows, false);
+    body.innerHTML = renderGroup("PT", ptRows, true) + renderGroup("MB", mbRows, false);
   }
 
   document.getElementById("todaySalesModal").classList.remove("hidden");
@@ -391,31 +382,53 @@ function openStaffAttendModal() {
   const sel = profiles.find((p) => p.name === state.selectedStaff) || profiles[0];
   if (!sel) return;
 
-  const thisYm = state.staffSelectedMonth || getTodayISO().slice(0, 7);
-  const dayMap = sel.checkinsByMonth.get(thisYm);
-  const entries = dayMap ? Array.from(dayMap.entries()).sort((a, b) => b[0].localeCompare(a[0])) : [];
+  const targetYm = state.staffAttendMonth || state.staffSelectedMonth || getTodayISO().slice(0, 7);
+  const stats = getStaffMonthAttendance(sel, targetYm);
+  const combined = [
+    ...stats.entries.map((e) => ({ ...e, kind: e.status })),
+    ...stats.absentDates.map((d) => ({ date: d.date, time: "—", timeOut: "", shift: d.shiftLabel, kind: "absent" }))
+  ].sort((a, b) => b.date.localeCompare(a.date));
 
-  document.getElementById("todayModalTitle").textContent = `รายการเข้างาน ${formatThaiMonthLabel(thisYm)} · ${sel.name}`;
-  document.getElementById("todayModalSubtitle").textContent = `${formatThaiMonthLabel(thisYm)} · เข้างานทั้งหมด ${entries.length} วัน`;
+  document.getElementById("todayModalTitle").textContent = `รายการเข้างาน ${formatThaiMonthLabel(targetYm)} · ${sel.name}`;
+  document.getElementById("todayModalSubtitle").textContent =
+    `${formatThaiMonthLabel(targetYm)} · เข้างาน ${stats.present} วัน · สาย ${stats.late} · ขาด ${stats.absent}`;
 
   const body = document.getElementById("todayModalBody");
-  if (!entries.length) {
+  if (!combined.length) {
     body.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">ไม่มีข้อมูลการเข้างานในเดือนนี้</div>`;
   } else {
     body.innerHTML = `
       <div class="modal-group">
         <div class="modal-group-header">
-          <span>วันที่เช็คอินเข้างาน (${entries.length} วัน)</span>
+          <span>ประวัติเข้างาน / สาย / ขาด (${combined.length} วัน)</span>
         </div>
-        ${entries
-          .map(
-            ([dateIso, timeStr]) => `
-          <div class="modal-attend-row">
-            <span class="tabular" style="font-weight:600;color:var(--text)">${formatThaiDateShort(dateIso)}</span>
-            <span class="checkin-time">${timeStr} น.</span>
-          </div>
-        `
-          )
+        ${combined
+          .map((item) => {
+            const badgeHtml =
+              item.kind === "absent"
+                ? `<span class="checkin-status-badge checkin-status-absent">ขาด</span>`
+                : item.kind === "late"
+                  ? `<span class="checkin-status-badge checkin-status-late">มาสาย</span>`
+                  : `<span class="checkin-status-badge checkin-status-ontime">ตรงเวลา</span>`;
+            const timeText =
+              item.kind === "absent"
+                ? item.shift || "ตามตารางเวร"
+                : item.timeOut
+                  ? `${item.time}–${item.timeOut} น.`
+                  : `${item.time} น.`;
+            return `
+              <div class="modal-attend-row">
+                <div class="checkin-info">
+                  <span class="tabular" style="font-weight:600;color:var(--text)">${formatThaiDateShort(item.date)}</span>
+                  ${item.shift && item.kind !== "absent" ? `<span class="checkin-shift">${item.shift}</span>` : ""}
+                </div>
+                <div class="checkin-right">
+                  <span class="${item.kind === "absent" ? "checkin-shift" : "checkin-time"}">${timeText}</span>
+                  ${badgeHtml}
+                </div>
+              </div>
+            `;
+          })
           .join("")}
       </div>
     `;
@@ -448,7 +461,6 @@ function renderBusinessOverview() {
   const mbPct = mtdTotal > 0 ? (mtdMb / mtdTotal) * 100 : 0;
   const ptPct = mtdTotal > 0 ? (mtdPt / mtdTotal) * 100 : 0;
 
-  document.getElementById("bizMtdSubtitle").textContent = `ช่วง ${monthStart} ถึง ${today} · แยกสัดส่วน MB และ PT เป็น Pie Chart และ %`;
   document.getElementById("bizMtdDateBadge").textContent = `${monthStart.slice(5)} → ${today.slice(5)}`;
   document.getElementById("bizMtdTotal").textContent = fmtTHB(mtdTotal);
   document.getElementById("bizMtdTotalUnits").textContent = `${fmtNum(mtdTx.length)} รายการ`;
@@ -538,12 +550,51 @@ function renderTargetPlanner(mtdTotal, mtdMb, mtdPt) {
 function renderStaffCheckins() {
   const today = getTodayISO();
   const targetDate = state.checkinDate || today;
-  const rows = ALL_STAFF_CHECKINS.filter((c) => c.date === targetDate);
+  const rawRows = ALL_STAFF_CHECKINS.filter((c) => c.date === targetDate);
+
+  // Deduplicate by staff per day (keep earliest IN + latest OUT)
+  const byStaff = new Map();
+  rawRows.forEach((c) => {
+    const key = c.staff;
+    if (!byStaff.has(key)) {
+      byStaff.set(key, {
+        staff: c.staff,
+        empId: c.empId || "",
+        timeIn: c.type === "OUT" ? "" : c.time,
+        timeOut: c.type === "OUT" ? c.time : "",
+        status: c.status || "ontime",
+        shift: c.shift || ""
+      });
+    } else {
+      const slot = byStaff.get(key);
+      if (c.type === "OUT") {
+        if (!slot.timeOut || c.time > slot.timeOut) slot.timeOut = c.time;
+      } else {
+        if (!slot.timeIn || c.time < slot.timeIn) {
+          slot.timeIn = c.time;
+          slot.status = c.status || slot.status;
+          if (c.shift) slot.shift = c.shift;
+        }
+      }
+    }
+  });
+
+  const rows = Array.from(byStaff.values()).sort((a, b) => (a.timeIn || a.timeOut).localeCompare(b.timeIn || b.timeOut));
+  const lateCount = rows.filter((r) => r.status === "late").length;
+  const ontimeCount = rows.length - lateCount;
 
   document.getElementById("staffCheckinTitle").textContent =
     targetDate === today ? "พนักงานเช็คอินวันนี้" : "พนักงานเช็คอิน";
-  document.getElementById("staffCheckinSubtitle").textContent = `วันที่ ${targetDate} · จาก Google Sheet เช็คชื่อเข้างาน`;
+  document.getElementById("staffCheckinSubtitle").textContent = `วันที่ ${targetDate} · จาก Attendance_System`;
   document.getElementById("staffCheckinCountBadge").textContent = `${rows.length} คน`;
+
+  const sumBar = document.getElementById("staffCheckinSummaryBar");
+  const ontimeEl = document.getElementById("checkinOntimeCount");
+  const lateEl = document.getElementById("checkinLateCount");
+  if (sumBar) sumBar.classList.toggle("hidden", rows.length === 0);
+  if (ontimeEl) ontimeEl.textContent = `ตรงเวลา ${ontimeCount}`;
+  if (lateEl) lateEl.textContent = `มาสาย ${lateCount}`;
+
   const nextChkBtn = document.getElementById("checkinNextDayBtn");
   if (nextChkBtn) nextChkBtn.disabled = targetDate >= today;
 
@@ -555,14 +606,27 @@ function renderStaffCheckins() {
 
   checkinWrap.innerHTML = rows
     .map((c) => {
-      const initial = c.staff.trim().charAt(0) || "P";
+      const role = getStaffRole(c.staff, c.empId);
+      const roleLabel = role === "admin" ? "AD" : role.slice(0, 2).toUpperCase();
+      const roleCls = role === "admin" ? "role-admin" : "role-pt";
+      const isLate = c.status === "late";
+      const statusBadge = isLate
+        ? `<span class="checkin-status-badge checkin-status-late">มาสาย</span>`
+        : `<span class="checkin-status-badge checkin-status-ontime">ตรงเวลา</span>`;
+      const timeLabel = c.timeIn && c.timeOut ? `${c.timeIn}–${c.timeOut}` : `${c.timeIn || c.timeOut} น.`;
       return `
         <div class="checkin-row">
           <div class="checkin-left">
-            <span class="checkin-avatar">${initial}</span>
-            <span class="checkin-name">${c.staff}</span>
+            <span class="checkin-avatar ${roleCls}">${roleLabel}</span>
+            <div class="checkin-info">
+              <span class="checkin-name">${c.staff}</span>
+              ${c.shift ? `<span class="checkin-shift">${c.shift}</span>` : ""}
+            </div>
           </div>
-          <span class="checkin-time">${c.time} น.</span>
+          <div class="checkin-right">
+            <span class="checkin-time">${timeLabel}</span>
+            ${statusBadge}
+          </div>
         </div>
       `;
     })
@@ -623,7 +687,7 @@ function renderBusinessPieChart(ptVal, ptPct, mbVal, mbPct) {
       <div class="pie-legend-top">
         <div class="legend-left">
           <span class="legend-dot" style="background:${ptColor}"></span>
-          <span>PT (Personal Training)</span>
+          <span>PT</span>
         </div>
         <span class="tabular" style="color:var(--gold)">${ptPct.toFixed(1)}%</span>
       </div>
@@ -861,6 +925,12 @@ function renderKPIs(txList, prevTxList, prevRange, pkgs) {
     if (el) el.innerHTML = v;
   };
 
+  const nrTotalRev = newRev + renewRev;
+  const nrTotalUnits = newTx.length + renewTx.length;
+  setText("pkgNrTotalRev", fmtTHB(nrTotalRev));
+  setText("pkgNrTotalUnits", `${fmtNum(nrTotalUnits)} หน่วย`);
+  setText("pkgNrTotalPct", `${(totalBaht > 0 ? (nrTotalRev / totalBaht) * 100 : 0).toFixed(1)}%`);
+
   ["exp", "pkg"].forEach((p) => {
     setText(`${p}NewRev`, fmtTHB(newRev));
     setText(`${p}NewUnits`, `${fmtNum(newTx.length)} ${p === "pkg" ? "หน่วย" : "รายการ"}`);
@@ -891,8 +961,38 @@ function formatThaiMonthLabel(ym) {
 
 function updatePeriodStepperUI() {
   const today = getTodayISO();
+  const isAtLatest = !state.query.endDate || state.query.endDate >= today;
   const nextBtn = document.getElementById("nextPeriodBtn");
-  if (nextBtn) nextBtn.disabled = !state.query.endDate || state.query.endDate >= today;
+  if (nextBtn) nextBtn.disabled = isAtLatest;
+
+  const mobileNextBtn = document.getElementById("mobileNextPeriodBtn");
+  if (mobileNextBtn) mobileNextBtn.disabled = isAtLatest;
+
+  const rangeLabel = document.getElementById("mobilePeriodRangeLabel");
+  if (rangeLabel) {
+    rangeLabel.textContent = formatThaiRange(state.query.startDate, state.query.endDate);
+  }
+
+  const tfLabel = document.getElementById("mobilePeriodTfLabel");
+  if (tfLabel) {
+    const tfMap = { day: "วัน", week: "สัปดาห์", month: "เดือน", year: "ปี", custom: "กำหนดเอง" };
+    tfLabel.textContent = tfMap[state.timeframe] || "กำหนดเอง";
+  }
+
+  const filterBadge = document.getElementById("mobileFilterActiveBadge");
+  const filterBtn = document.getElementById("mobileFilterToggleBtn");
+  const activeFilterCount =
+    (state.query.category !== "ALL" ? 1 : 0) +
+    (state.query.customerType !== "ALL" ? 1 : 0) +
+    (state.query.timeBand !== "ALL" ? 1 : 0) +
+    (state.timeframe === "custom" ? 1 : 0);
+  if (filterBadge) {
+    filterBadge.textContent = String(activeFilterCount);
+    filterBadge.classList.toggle("hidden", activeFilterCount === 0);
+  }
+  if (filterBtn) {
+    filterBtn.classList.toggle("has-filters", activeFilterCount > 0);
+  }
 }
 
 function stepActivePeriod(delta) {
@@ -1145,8 +1245,8 @@ function renderLineChart(txList, prevTxList) {
   `;
 
   meta.textContent = showPrevLine
-    ? `กำลังเปรียบเทียบ ${currThaiRange} กับ ${prevThaiRange} · เลื่อนเมาส์บนจุดเพื่อดูรายวัน`
-    : `ช่วงที่ดู ${currThaiRange} · เลื่อนเมาส์บนจุดเพื่อดูรายละเอียด`;
+    ? `กำลังเปรียบเทียบ ${currThaiRange} กับ ${prevThaiRange}`
+    : `ช่วงที่ดู ${currThaiRange}`;
 
   wrap.querySelectorAll(".chart-dot").forEach((el) => {
     const showMeta = () => {
@@ -1355,7 +1455,7 @@ function renderPackageHistogram(pkgs) {
     </svg>
   `;
 
-  meta.textContent = `แสดง Top ${sorted.length} แพ็กเกจ · เรียงตาม${metric === "units" ? "จำนวนหน่วย" : "ยอดขาย (บาท)"} (เลื่อนเมาส์เพื่อดูรายละเอียด)`;
+  meta.textContent = `แสดง Top ${sorted.length} แพ็กเกจ · เรียงตาม${metric === "units" ? "จำนวนหน่วย" : "ยอดขาย (บาท)"}`;
 
   wrap.querySelectorAll(".hist-bar").forEach((el) => {
     const showMeta = () => {
@@ -1408,19 +1508,109 @@ function renderPackageHistogram(pkgs) {
 }
 
 /* ==================== VIEW 4: STAFF PERFORMANCE & ATTENDANCE ==================== */
+const STAFF_EMP_MAP = {
+  A01: "ปาลิ",
+  PT01: "เมล",
+  PT02: "คอปเตอร์",
+  PT06: "ดีม",
+  PT07: "ปราย",
+  PT08: "แก้ม",
+  PT09: "ตั้ว",
+  PT10: "โอ้ต"
+};
+
 const STAFF_ALIASES = {
   "พี่ปาลิ": "ปาลิ",
+  "รักขิต แสงเทียน": "ปาลิ",
   "พี่ปราย": "ปราย",
+  "พี่ปลาย": "ปราย",
+  "ปลาย": "ปราย",
+  "สุวิชชา จันทรสงคราม": "ปราย",
   "พี่เมล": "เมล",
-  "เปเป้": "เป้",
+  "ปรเมษฐ์ กองจินดา": "เมล",
+  "ศุภกร แย้มผกา": "คอปเตอร์",
+  "สิรภพ ฤทธิรักษา": "ดีม",
+  "จิตติมา ศิริการ": "แก้ม",
+  "กฤษฎา เหยุดลาาานาคำ": "ตั้ว",
+  "ธีรัตม์ เศรษฐวัชราวนิช": "โอ้ต",
   "copter": "คอปเตอร์"
 };
+
+const SHIFT_INFO = {
+  M1: { label: "เช้า (06:00-15:00)", endMin: 15 * 60 },
+  M2: { label: "สาย (10:00-19:00)", endMin: 19 * 60 },
+  L1: { label: "กลางวัน (11:00-20:00)", endMin: 20 * 60 },
+  N1: { label: "ดึก (13:00-22:00)", endMin: 22 * 60 }
+};
+
 const NON_STAFF_NAMES = new Set(["Gain Optima", "ไม่ระบุ", "Credit card", ""]);
 
-function normalizeStaffName(raw) {
+function normalizeStaffName(raw, empId = "") {
+  const idKey = (empId || "").trim().toUpperCase();
+  if (idKey && STAFF_EMP_MAP[idKey]) return STAFF_EMP_MAP[idKey];
   const s = (raw || "").trim();
   if (!s) return "";
   return STAFF_ALIASES[s] || STAFF_ALIASES[s.toLowerCase()] || s;
+}
+
+function getStaffRole(staffName, empId = "") {
+  const canonical = normalizeStaffName(staffName, empId);
+  if (canonical && STAFF_ROLES[canonical]) return STAFF_ROLES[canonical];
+  const idKey = (empId || "").trim().toUpperCase();
+  if (idKey.startsWith("A")) return "admin";
+  return "pt";
+}
+
+function getAttendanceSystemStartDate() {
+  if (!ALL_STAFF_CHECKINS.length) return getTodayISO();
+  let minDate = ALL_STAFF_CHECKINS[0].date;
+  for (let i = 1; i < ALL_STAFF_CHECKINS.length; i++) {
+    if (ALL_STAFF_CHECKINS[i].date < minDate) minDate = ALL_STAFF_CHECKINS[i].date;
+  }
+  return minDate;
+}
+
+function getStaffMonthAttendance(profile, ym) {
+  const dayMap = profile.checkinsByMonth.get(ym);
+  const entries = dayMap
+    ? Array.from(dayMap.entries())
+        .map(([date, info]) => ({ date, ...info }))
+        .sort((a, b) => b.date.localeCompare(a.date))
+    : [];
+
+  const present = entries.length;
+  const late = entries.filter((e) => e.status === "late").length;
+
+  const today = getTodayISO();
+  const now = new Date();
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const systemStart = getAttendanceSystemStartDate();
+
+  const absentDates = [];
+  ALL_STAFF_ROSTER.forEach((r) => {
+    if (r.staff !== profile.name) return;
+    if (r.date.slice(0, 7) !== ym) return;
+    if (r.date < systemStart || r.date > today) return;
+    if (dayMap && dayMap.has(r.date)) return;
+    if (r.date === today) {
+      const shiftMeta = SHIFT_INFO[r.shiftCode];
+      const endMin = shiftMeta ? shiftMeta.endMin : 22 * 60;
+      if (nowMins < endMin) return;
+    }
+    absentDates.push({
+      date: r.date,
+      shiftCode: r.shiftCode,
+      shiftLabel: SHIFT_INFO[r.shiftCode]?.label || r.shiftCode
+    });
+  });
+
+  return {
+    present,
+    late,
+    absent: absentDates.length,
+    entries,
+    absentDates
+  };
 }
 
 function buildStaffProfiles() {
@@ -1438,6 +1628,8 @@ function buildStaffProfiles() {
         unitsLastMonth: 0,
         salesAll: 0,
         unitsAll: 0,
+        ptRevAll: 0,
+        mbRevAll: 0,
         ptUnits: 0,
         mbUnits: 0,
         salesList: [],
@@ -1448,15 +1640,33 @@ function buildStaffProfiles() {
     return map.get(name);
   };
 
+  const allowedStaff = new Set(Object.values(STAFF_EMP_MAP));
+  ALL_STAFF_CHECKINS.forEach((c) => {
+    const n = normalizeStaffName(c.staff, c.empId);
+    if (n && !NON_STAFF_NAMES.has(n)) allowedStaff.add(n);
+  });
+  ALL_STAFF_ROSTER.forEach((r) => {
+    const n = normalizeStaffName(r.staff, r.empId);
+    if (n && !NON_STAFF_NAMES.has(n)) allowedStaff.add(n);
+  });
+
+  // Always include all active Attendance_System staff
+  allowedStaff.forEach((name) => ensure(name));
+
   ALL_TRANSACTIONS.forEach((tx) => {
     const name = normalizeStaffName(tx.staff);
-    if (!name || NON_STAFF_NAMES.has(name)) return;
+    if (!name || !allowedStaff.has(name)) return;
     const p = ensure(name);
     const ym = tx.date.slice(0, 7);
     p.salesAll += tx.amount;
     p.unitsAll += 1;
-    if (tx.category === "PT") p.ptUnits += 1;
-    else p.mbUnits += 1;
+    if (tx.category === "PT") {
+      p.ptUnits += 1;
+      p.ptRevAll += tx.amount;
+    } else {
+      p.mbUnits += 1;
+      p.mbRevAll += tx.amount;
+    }
     if (ym === thisYm) {
       p.salesThisMonth += tx.amount;
       p.unitsThisMonth += 1;
@@ -1468,20 +1678,44 @@ function buildStaffProfiles() {
   });
 
   ALL_STAFF_CHECKINS.forEach((c) => {
-    const name = normalizeStaffName(c.staff);
-    if (!name || NON_STAFF_NAMES.has(name)) return;
+    const name = normalizeStaffName(c.staff, c.empId);
+    if (!name || !allowedStaff.has(name)) return;
     const p = ensure(name);
     const ym = c.date.slice(0, 7);
     if (!p.checkinsByMonth.has(ym)) p.checkinsByMonth.set(ym, new Map());
-    // Deduplicate same date per staff (keep earliest check-in time of that day)
     const dayMap = p.checkinsByMonth.get(ym);
-    if (!dayMap.has(c.date) || c.time < dayMap.get(c.date)) {
-      dayMap.set(c.date, c.time);
+    if (!dayMap.has(c.date)) {
+      dayMap.set(c.date, {
+        time: c.type === "OUT" ? "" : c.time,
+        timeOut: c.type === "OUT" ? c.time : "",
+        status: c.status || "ontime",
+        shift: c.shift || ""
+      });
+    } else {
+      const slot = dayMap.get(c.date);
+      if (c.type === "OUT") {
+        if (!slot.timeOut || c.time > slot.timeOut) slot.timeOut = c.time;
+      } else if (!slot.time || c.time < slot.time) {
+        slot.time = c.time;
+        slot.status = c.status || slot.status;
+        if (c.shift) slot.shift = c.shift;
+      }
     }
-    p.allCheckins.push(c);
+    if (c.type !== "OUT") p.allCheckins.push(c);
   });
 
   return Array.from(map.values()).sort((a, b) => b.salesThisMonth - a.salesThisMonth || b.salesAll - a.salesAll);
+}
+
+function stepStaffAttendMonth(delta) {
+  const currentYm = getTodayISO().slice(0, 7);
+  const baseYm = state.staffAttendMonth || state.staffSelectedMonth || currentYm;
+  const [y, m] = baseYm.split("-").map(Number);
+  const dt = new Date(y, m - 1 + delta, 1);
+  const targetYm = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+  if (targetYm > currentYm) return;
+  state.staffAttendMonth = targetYm;
+  renderStaffTab();
 }
 
 function stepStaffMonth(delta) {
@@ -1602,6 +1836,19 @@ function renderStaffTab() {
   document.getElementById("staffAllTimeUnits").textContent = `${fmtNum(sel.unitsAll)} รายการ`;
   document.getElementById("staffAllTimeSplit").textContent = `PT ${sel.ptUnits} · MB ${sel.mbUnits}`;
 
+  const allMbPct = sel.salesAll > 0 ? (sel.mbRevAll / sel.salesAll) * 100 : 0;
+  const allPtPct = sel.salesAll > 0 ? (sel.ptRevAll / sel.salesAll) * 100 : 0;
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setTxt("staffAllTimeMbRev", fmtTHB(sel.mbRevAll));
+  setTxt("staffAllTimeMbUnits", `${fmtNum(sel.mbUnits)} รายการ`);
+  setTxt("staffAllTimeMbPct", `${allMbPct.toFixed(1)}%`);
+  setTxt("staffAllTimePtRev", fmtTHB(sel.ptRevAll));
+  setTxt("staffAllTimePtUnits", `${fmtNum(sel.ptUnits)} รายการ`);
+  setTxt("staffAllTimePtPct", `${allPtPct.toFixed(1)}%`);
+
   // Mobile MB / PT monthly breakdown for selected staff
   const thisMonthSalesList = sel.salesList.filter((tx) => tx.date.slice(0, 7) === thisYm);
   const mbMonthList = thisMonthSalesList.filter((tx) => tx.category === "MB");
@@ -1614,10 +1861,6 @@ function renderStaffTab() {
 
   const splitBadge = document.getElementById("staffSplitMonthBadge");
   if (splitBadge) splitBadge.textContent = formatThaiMonthLabel(thisYm);
-  const setTxt = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = val;
-  };
   setTxt("staffMbMonthRev", fmtTHB(mbMonthRev));
   setTxt("staffMbMonthUnits", `${fmtNum(mbMonthList.length)} รายการ`);
   setTxt("staffMbMonthPct", `${mbMonthPct.toFixed(1)}%`);
@@ -1625,12 +1868,28 @@ function renderStaffTab() {
   setTxt("staffPtMonthUnits", `${fmtNum(ptMonthList.length)} รายการ`);
   setTxt("staffPtMonthPct", `${ptMonthPct.toFixed(1)}%`);
 
-  const attendThisDays = sel.checkinsByMonth.get(thisYm)?.size || 0;
-  document.getElementById("staffAttendThisMonth").textContent = `${attendThisDays} วัน`;
-  document.getElementById("staffAttendAllTime").textContent = `สะสม ${sel.allCheckins.length} ครั้ง`;
+  const attendYm = state.staffAttendMonth || thisYm;
+  const attendPrevYm = shiftMonthISO(`${attendYm}-01`, -1).slice(0, 7);
+  const attendStats = getStaffMonthAttendance(sel, attendYm);
+  const attendPrevStats = getStaffMonthAttendance(sel, attendPrevYm);
 
-  // Average check-in time for this month
-  const thisMonthTimes = Array.from(sel.checkinsByMonth.get(thisYm)?.values() || []);
+  setTxt("staffAttendMonthBadge", formatThaiMonthLabel(attendYm));
+  const attendNextBtn = document.getElementById("attendNextMonthBtn");
+  if (attendNextBtn) attendNextBtn.disabled = attendYm >= currentYm;
+
+  setTxt("staffAttendCurrLabel", `เดือนนี้ (${formatThaiMonthLabel(attendYm)})`);
+  setTxt("staffAttendPresentPill", `เข้างาน ${attendStats.present}`);
+  setTxt("staffAttendLatePill", `สาย ${attendStats.late}`);
+  setTxt("staffAttendAbsentPill", `ขาด ${attendStats.absent}`);
+
+  setTxt("staffAttendPrevLabel", `เดือนก่อน (${formatThaiMonthLabel(attendPrevYm)})`);
+  setTxt("staffAttendPrevAvgTime", `${attendPrevStats.present} วัน`);
+  setTxt("staffAttendPrevPresentPill", `เข้างาน ${attendPrevStats.present}`);
+  setTxt("staffAttendPrevLatePill", `สาย ${attendPrevStats.late}`);
+  setTxt("staffAttendPrevAbsentPill", `ขาด ${attendPrevStats.absent}`);
+
+  // Average check-in time for the viewed attendance month
+  const thisMonthTimes = attendStats.entries.map((e) => e.time).filter(Boolean);
   if (thisMonthTimes.length) {
     const avgMins = Math.round(
       thisMonthTimes.reduce((s, t) => {
@@ -1640,17 +1899,14 @@ function renderStaffTab() {
     );
     const avgH = String(Math.floor(avgMins / 60)).padStart(2, "0");
     const avgM = String(avgMins % 60).padStart(2, "0");
-    document.getElementById("staffAttendAvgTime").textContent = `เฉลี่ย ${avgH}:${avgM} น.`;
+    setTxt("staffAttendAvgTime", `เฉลี่ย ${avgH}:${avgM} น.`);
   } else {
-    document.getElementById("staffAttendAvgTime").textContent = "ไม่มีเช็คอินเดือนนี้";
+    setTxt("staffAttendAvgTime", "0 วัน");
   }
 
   // 3. Monthly Attendance Bars + Daily Log
   document.getElementById("staffAttendTitle").textContent = `การเข้างานในแต่ละเดือน · ${sel.name}`;
   const months = Array.from(sel.checkinsByMonth.keys()).sort((a, b) => b.localeCompare(a));
-  if (months.length && !months.includes(state.staffAttendMonth)) {
-    state.staffAttendMonth = months[0];
-  }
 
   const barsWrap = document.getElementById("staffMonthlyBars");
   if (!months.length) {
@@ -1661,14 +1917,14 @@ function renderStaffTab() {
     const maxDays = Math.max(...months.map((m) => sel.checkinsByMonth.get(m).size), 26);
     barsWrap.innerHTML = months
       .map((ym) => {
-        const days = sel.checkinsByMonth.get(ym).size;
-        const pct = Math.min(100, (days / maxDays) * 100);
+        const mStats = getStaffMonthAttendance(sel, ym);
+        const pct = Math.min(100, (mStats.present / maxDays) * 100);
         const active = ym === state.staffAttendMonth ? "active" : "";
         return `
           <div class="month-attend-row ${active}" data-ym="${ym}">
             <span class="month-attend-label">${formatThaiMonthLabel(ym)}</span>
             <div class="month-attend-track"><div class="month-attend-fill" style="width:${pct}%"></div></div>
-            <span class="month-attend-val tabular">${days} วัน</span>
+            <span class="month-attend-val tabular">${mStats.present} วัน</span>
           </div>
         `;
       })
@@ -1681,18 +1937,38 @@ function renderStaffTab() {
       });
     });
 
-    const dayEntries = Array.from(sel.checkinsByMonth.get(state.staffAttendMonth)?.entries() || []).sort((a, b) => b[0].localeCompare(a[0]));
-    document.getElementById("staffLogMonthLabel").textContent = `ประวัติเช็คอินรายวัน · ${formatThaiMonthLabel(state.staffAttendMonth)}`;
-    document.getElementById("staffLogCountBadge").textContent = `${dayEntries.length} วัน`;
-    document.getElementById("staffMonthlyCheckinLog").innerHTML = dayEntries
-      .map(
-        ([d, t]) => `
-        <div class="checkin-row">
-          <span class="tabular" style="font-weight:600;font-size:12.5px">${d}</span>
-          <span class="checkin-time">${t} น.</span>
-        </div>
-      `
-      )
+    const logStats = getStaffMonthAttendance(sel, state.staffAttendMonth);
+    const logItems = [
+      ...logStats.entries.map((e) => ({ ...e, kind: e.status })),
+      ...logStats.absentDates.map((d) => ({ date: d.date, time: "—", timeOut: "", shift: d.shiftLabel, kind: "absent" }))
+    ].sort((a, b) => b.date.localeCompare(a.date));
+
+    document.getElementById("staffLogMonthLabel").textContent = `ประวัติเข้างาน · ${formatThaiMonthLabel(state.staffAttendMonth)}`;
+    document.getElementById("staffLogCountBadge").textContent = `เข้า ${logStats.present} · สาย ${logStats.late} · ขาด ${logStats.absent}`;
+    document.getElementById("staffMonthlyCheckinLog").innerHTML = logItems
+      .map((item) => {
+        const badgeHtml =
+          item.kind === "absent"
+            ? `<span class="checkin-status-badge checkin-status-absent">ขาด</span>`
+            : item.kind === "late"
+              ? `<span class="checkin-status-badge checkin-status-late">มาสาย</span>`
+              : `<span class="checkin-status-badge checkin-status-ontime">ตรงเวลา</span>`;
+        const timeText =
+          item.kind === "absent"
+            ? item.shift || "ขาดงาน"
+            : item.timeOut
+              ? `${item.time}–${item.timeOut}`
+              : `${item.time} น.`;
+        return `
+          <div class="checkin-row">
+            <span class="tabular" style="font-weight:600;font-size:12.5px">${item.date}</span>
+            <div class="checkin-right">
+              <span class="${item.kind === "absent" ? "checkin-shift" : "checkin-time"}">${timeText}</span>
+              ${badgeHtml}
+            </div>
+          </div>
+        `;
+      })
       .join("");
   }
 
@@ -1739,8 +2015,7 @@ function renderStaffTab() {
   const summaryBody = document.getElementById("allStaffSummaryBody");
   summaryBody.innerHTML = profiles
     .map((p) => {
-      const attThis = p.checkinsByMonth.get(thisYm)?.size || 0;
-      const attLast = p.checkinsByMonth.get(lastYm)?.size || 0;
+      const mStats = getStaffMonthAttendance(p, thisYm);
       const isSel = p.name === sel.name;
       return `
         <tr class="clickable-row ${isSel ? "active-row" : ""}" data-staff="${p.name}">
@@ -1748,8 +2023,9 @@ function renderStaffTab() {
           <td class="text-right tabular" style="font-weight:700;color:var(--gold)">${fmtTHB(p.salesThisMonth)} <span style="color:var(--text-muted);font-weight:400">(${p.unitsThisMonth})</span></td>
           <td class="text-right tabular">${fmtTHB(p.salesLastMonth)} <span style="color:var(--text-muted)">(${p.unitsLastMonth})</span></td>
           <td class="text-right tabular" style="font-weight:600">${fmtTHB(p.salesAll)} <span style="color:var(--text-muted);font-weight:400">(${p.unitsAll})</span></td>
-          <td class="text-right tabular">${attThis} วัน</td>
-          <td class="text-right tabular">${attLast} วัน</td>
+          <td class="text-right tabular">${mStats.present} วัน</td>
+          <td class="text-right tabular" style="${mStats.late > 0 ? "color:var(--rose);font-weight:700" : "color:var(--text-muted)"}">${mStats.late}</td>
+          <td class="text-right tabular" style="${mStats.absent > 0 ? "color:#d97706;font-weight:700" : "color:var(--text-muted)"}">${mStats.absent}</td>
         </tr>
       `;
     })
@@ -1812,17 +2088,21 @@ function applyTimeframe(tf) {
   renderAll();
 }
 
+function syncPresetChipsUI() {
+  document.querySelectorAll(".chip[data-preset]").forEach((c) => {
+    c.classList.toggle("active", c.dataset.preset === state.query.preset);
+  });
+}
+
 function applyPreset(preset) {
-  const isToggleOff = state.query.preset === preset;
-  state.query.preset = isToggleOff ? "" : preset;
-  document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.toggle("active", c.dataset.preset === state.query.preset));
+  const isToggleOff = preset !== "all" && state.query.preset === preset;
+  state.query.preset = isToggleOff ? "all" : preset;
+  syncPresetChipsUI();
 
   state.query.category = "ALL";
   state.query.customerType = "ALL";
   if (state.query.preset === "pt_only") state.query.category = "PT";
   if (state.query.preset === "mb_only") state.query.category = "MB";
-  if (state.query.preset === "new_only") state.query.customerType = "New";
-  if (state.query.preset === "renew_only") state.query.customerType = "Renew";
 
   document.getElementById("categoryFilter").value = state.query.category;
   const ctEl = document.getElementById("customerTypeFilter");
@@ -1870,8 +2150,6 @@ function initEvents() {
     if (backdrop) backdrop.classList.toggle("open", isOpen);
   });
 
-  const openTodayBtn = document.getElementById("openTodaySalesModalBtn");
-  if (openTodayBtn) openTodayBtn.addEventListener("click", openTodaySalesModal);
   const openStaffSplitBtn = document.getElementById("openStaffSplitModalBtn");
   if (openStaffSplitBtn) openStaffSplitBtn.addEventListener("click", openStaffSplitModal);
   const openStaffAttendBtn = document.getElementById("openStaffAttendModalBtn");
@@ -1898,15 +2176,22 @@ function initEvents() {
   const backdropEl = document.getElementById("sidebarBackdrop");
   if (backdropEl) backdropEl.addEventListener("click", closeMobileSidebar);
 
-  const mobileDataBtn = document.getElementById("mobileDataModeBtn");
-  const mobileDataLabel = document.getElementById("mobileDataModeLabel");
-  if (mobileDataBtn) {
-    mobileDataBtn.addEventListener("click", () => {
-      const enabled = document.body.classList.toggle("mobile-data-mode");
-      mobileDataBtn.setAttribute("aria-pressed", String(enabled));
-      if (mobileDataLabel) mobileDataLabel.textContent = enabled ? "ปิดโหมด Data" : "โหมดดู Data";
-    });
-  }
+  const mobilePrevBtn = document.getElementById("mobilePrevPeriodBtn");
+  const mobileNextBtn = document.getElementById("mobileNextPeriodBtn");
+  if (mobilePrevBtn) mobilePrevBtn.addEventListener("click", () => stepActivePeriod(-1));
+  if (mobileNextBtn) mobileNextBtn.addEventListener("click", () => stepActivePeriod(1));
+
+  const queryBarEl = document.getElementById("globalQueryBar");
+  const mobileFilterToggleBtn = document.getElementById("mobileFilterToggleBtn");
+  const mobilePeriodDisplayBtn = document.getElementById("mobilePeriodDisplayBtn");
+  const toggleMobileFilters = () => {
+    if (!queryBarEl) return;
+    const isOpen = queryBarEl.classList.toggle("filters-open");
+    if (mobileFilterToggleBtn) mobileFilterToggleBtn.setAttribute("aria-expanded", String(isOpen));
+    if (mobilePeriodDisplayBtn) mobilePeriodDisplayBtn.setAttribute("aria-expanded", String(isOpen));
+  };
+  if (mobileFilterToggleBtn) mobileFilterToggleBtn.addEventListener("click", toggleMobileFilters);
+  if (mobilePeriodDisplayBtn) mobilePeriodDisplayBtn.addEventListener("click", toggleMobileFilters);
 
   document.getElementById("themeToggleBtn").addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
@@ -1979,6 +2264,21 @@ function initEvents() {
   if (staffPrevBtn) staffPrevBtn.addEventListener("click", () => stepStaffMonth(-1));
   const staffNextBtn = document.getElementById("staffNextMonthBtn");
   if (staffNextBtn) staffNextBtn.addEventListener("click", () => stepStaffMonth(1));
+
+  const attendPrevBtn = document.getElementById("attendPrevMonthBtn");
+  if (attendPrevBtn) {
+    attendPrevBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      stepStaffAttendMonth(-1);
+    });
+  }
+  const attendNextBtn = document.getElementById("attendNextMonthBtn");
+  if (attendNextBtn) {
+    attendNextBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      stepStaffAttendMonth(1);
+    });
+  }
 
   document.getElementById("prevPeriodBtn").addEventListener("click", () => stepActivePeriod(-1));
   document.getElementById("nextPeriodBtn").addEventListener("click", () => stepActivePeriod(1));
@@ -2136,8 +2436,11 @@ function initEvents() {
         document.querySelectorAll("#queryTimeframePills .pill-btn").forEach((b) => b.classList.remove("active"));
       }
       if (id === "categoryFilter" || id === "customerTypeFilter") {
-        state.query.preset = "";
-        document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
+        if (state.query.customerType === "ALL" && state.query.category === "ALL") state.query.preset = "all";
+        else if (state.query.customerType === "ALL" && state.query.category === "PT") state.query.preset = "pt_only";
+        else if (state.query.customerType === "ALL" && state.query.category === "MB") state.query.preset = "mb_only";
+        else state.query.preset = "";
+        syncPresetChipsUI();
       }
       renderAll();
     });
@@ -2147,12 +2450,12 @@ function initEvents() {
     state.query.category = "ALL";
     state.query.customerType = "ALL";
     state.query.timeBand = "ALL";
-    state.query.preset = "";
+    state.query.preset = "all";
     document.getElementById("categoryFilter").value = "ALL";
     const ctEl = document.getElementById("customerTypeFilter");
     if (ctEl) ctEl.value = "ALL";
     document.getElementById("timeBandFilter").value = "ALL";
-    document.querySelectorAll(".chip[data-preset]").forEach((c) => c.classList.remove("active"));
+    syncPresetChipsUI();
     applyTimeframe("month");
   });
 
@@ -2172,7 +2475,9 @@ function initEvents() {
 
 const LIVE_SHEETS = {
   revenueCsvUrl: "https://docs.google.com/spreadsheets/d/11JY-u1njafkk_zIQSX4N-FQIRvvXGoTwR9MWkNkT3s4/gviz/tq?tqx=out:csv&gid=755413768",
-  checkinCsvUrl: "https://docs.google.com/spreadsheets/d/1xH5kKeXAqNaEZzheWAFZEKdQHbsMi55AipuoTkn_PoY/gviz/tq?tqx=out:csv&gid=123735032"
+  employeesCsvUrl: "https://docs.google.com/spreadsheets/d/1E7OUu310X3tBXx9g5vNwocL3DCQdcAj3cDTfQp2NB_k/gviz/tq?tqx=out:csv&gid=0",
+  attendanceLogCsvUrl: "https://docs.google.com/spreadsheets/d/1E7OUu310X3tBXx9g5vNwocL3DCQdcAj3cDTfQp2NB_k/gviz/tq?tqx=out:csv&gid=1003050741",
+  rosterDailyCsvUrl: "https://docs.google.com/spreadsheets/d/1E7OUu310X3tBXx9g5vNwocL3DCQdcAj3cDTfQp2NB_k/gviz/tq?tqx=out:csv&gid=1445447535"
 };
 
 let lastSyncEpoch = 0;
@@ -2255,19 +2560,6 @@ function parseRevenueTimestamp(ts) {
   return null;
 }
 
-function parseCheckinTimestamp(ts) {
-  const s = (ts || "").trim();
-  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})/);
-  if (m) {
-    const [, d, mo, y, hh, mm] = m;
-    return {
-      date: `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`,
-      time: `${String(Number(hh)).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
-    };
-  }
-  return null;
-}
-
 function normalizeCategoryLive(rawType, pkg) {
   const p = (pkg || "").toLowerCase();
   if (p.includes("hyrox")) return "PT";
@@ -2339,21 +2631,89 @@ function parseRevenueCsv(csvText) {
   return txs;
 }
 
-function parseCheckinCsv(csvText) {
+function parseEmployeesCsv(csvText) {
+  const rows = parseCSV(csvText);
+  if (rows.length < 2) return;
+  const header = rows[0].map((h) => h.trim());
+  const iEmpId = header.indexOf("Emp_ID");
+  const iName = header.indexOf("Name");
+  const iRole = header.indexOf("Role");
+
+  for (let r = 1; r < rows.length; r++) {
+    const cols = rows[r];
+    const empId = (cols[iEmpId >= 0 ? iEmpId : 0] || "").trim();
+    const rawName = (cols[iName >= 0 ? iName : 1] || "").trim();
+    const role = (cols[iRole >= 0 ? iRole : 2] || "").trim().toLowerCase();
+    const staff = normalizeStaffName(rawName, empId);
+    if (staff && role) {
+      STAFF_ROLES[staff] = role;
+    }
+  }
+}
+
+function parseAttendanceLogCsv(csvText) {
   const rows = parseCSV(csvText);
   if (rows.length < 2) return [];
   const header = rows[0].map((h) => h.trim());
-  const iTs = header.indexOf("ประทับเวลา");
-  const iStaff = header.indexOf("เช็คชื่อเข้างาน");
+  const idx = (name) => header.indexOf(name);
+  const iTs = idx("Timestamp");
+  const iDate = idx("Date");
+  const iEmpId = idx("Emp_ID");
+  const iName = idx("Name");
+  const iType = idx("Type");
+  const iShift = idx("Expected_Shift");
+  const iStatus = idx("Status_Check");
+
   const list = [];
   for (let r = 1; r < rows.length; r++) {
     const cols = rows[r];
-    const parsed = parseCheckinTimestamp(cols[iTs >= 0 ? iTs : 0]);
-    const staff = (cols[iStaff >= 0 ? iStaff : 1] || "").trim();
-    if (!parsed || !staff) continue;
-    list.push({ date: parsed.date, time: parsed.time, staff });
+    const parsedTs = parseRevenueTimestamp(cols[iTs >= 0 ? iTs : 0]);
+    const rawDate = (cols[iDate >= 0 ? iDate : 1] || "").trim();
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : parsedTs?.date || "";
+    const time = parsedTs?.time || "00:00";
+    const empId = (cols[iEmpId >= 0 ? iEmpId : 2] || "").trim();
+    const rawName = (cols[iName >= 0 ? iName : 3] || "").trim();
+    const staff = normalizeStaffName(rawName, empId);
+    if (!date || !staff) continue;
+
+    const type = ((cols[iType >= 0 ? iType : 4] || "IN").trim().toUpperCase()) === "OUT" ? "OUT" : "IN";
+    const shift = (cols[iShift >= 0 ? iShift : 7] || "").trim();
+    const rawStatus = (cols[iStatus >= 0 ? iStatus : 8] || "").trim();
+    const status = rawStatus.includes("สาย") ? "late" : "ontime";
+
+    list.push({ date, time, empId, staff, type, shift, status, rawStatus });
   }
   list.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
+  return list;
+}
+
+function parseRosterDailyCsv(csvText) {
+  const rows = parseCSV(csvText);
+  if (rows.length < 2) return [];
+  const header = rows[0].map((h) => h.trim());
+  const iYm = header.indexOf("Year_Month");
+  const iEmpId = header.indexOf("Emp_ID");
+  const iName = header.indexOf("Name");
+
+  const list = [];
+  for (let r = 1; r < rows.length; r++) {
+    const cols = rows[r];
+    const ym = (cols[iYm >= 0 ? iYm : 0] || "").trim();
+    if (!/^\d{4}-\d{2}$/.test(ym)) continue;
+    const empId = (cols[iEmpId >= 0 ? iEmpId : 1] || "").trim();
+    const rawName = (cols[iName >= 0 ? iName : 2] || "").trim();
+    const staff = normalizeStaffName(rawName, empId);
+    if (!staff) continue;
+
+    for (let c = 3; c < header.length; c++) {
+      const dayNum = Number(header[c]);
+      if (!Number.isInteger(dayNum) || dayNum < 1 || dayNum > 31) continue;
+      const val = (cols[c] || "").trim();
+      if (!val || val === "หยุด" || val.startsWith("ลา")) continue;
+      const date = `${ym}-${String(dayNum).padStart(2, "0")}`;
+      list.push({ date, staff, empId, shiftCode: val.toUpperCase() });
+    }
+  }
   return list;
 }
 
@@ -2367,10 +2727,16 @@ async function loadAllData(manual = false) {
   let liveLoaded = false;
 
   try {
-    const [revRes, chkRes] = await Promise.all([
+    const [revRes, empRes, attRes, rosterRes] = await Promise.all([
       fetch(LIVE_SHEETS.revenueCsvUrl + cacheBust, { cache: "no-store" }),
-      fetch(LIVE_SHEETS.checkinCsvUrl + cacheBust, { cache: "no-store" })
+      fetch(LIVE_SHEETS.employeesCsvUrl + cacheBust, { cache: "no-store" }),
+      fetch(LIVE_SHEETS.attendanceLogCsvUrl + cacheBust, { cache: "no-store" }),
+      fetch(LIVE_SHEETS.rosterDailyCsvUrl + cacheBust, { cache: "no-store" })
     ]);
+
+    if (empRes.ok) {
+      parseEmployeesCsv(await empRes.text());
+    }
 
     if (revRes.ok) {
       const revCsv = await revRes.text();
@@ -2386,24 +2752,24 @@ async function loadAllData(manual = false) {
       }
     }
 
-    if (chkRes.ok) {
-      const chkCsv = await chkRes.text();
-      const parsedChk = parseCheckinCsv(chkCsv);
-      if (parsedChk.length > 0) {
-        ALL_STAFF_CHECKINS = parsedChk;
-      }
+    if (attRes.ok) {
+      const attCsv = await attRes.text();
+      const parsedAtt = parseAttendanceLogCsv(attCsv);
+      ALL_STAFF_CHECKINS = parsedAtt;
+    }
+
+    if (rosterRes.ok) {
+      const rosterCsv = await rosterRes.text();
+      ALL_STAFF_ROSTER = parseRosterDailyCsv(rosterCsv);
     }
   } catch (err) {
     console.warn("Live Google Sheet fetch failed, falling back to cached JSON:", err);
   }
 
-  // Fallback to local JSON snapshot if live fetch unavailable
+  // Fallback to local revenue JSON snapshot if live fetch unavailable
   if (!liveLoaded && ALL_TRANSACTIONS.length === 0) {
     try {
-      const [revRes, chkRes] = await Promise.all([
-        fetch(`./revenue_data.json?t=${Date.now()}`),
-        fetch(`./staff_checkins.json?t=${Date.now()}`)
-      ]);
+      const revRes = await fetch(`./revenue_data.json?t=${Date.now()}`);
       if (revRes.ok) {
         const revData = await revRes.json();
         ALL_TRANSACTIONS = (revData.transactions || []).map((t) => ({
@@ -2416,10 +2782,6 @@ async function loadAllData(manual = false) {
           syncedAt: revData.syncedAt || "",
           totalRows: revData.totalRows || ALL_TRANSACTIONS.length
         };
-      }
-      if (chkRes.ok) {
-        const chkData = await chkRes.json();
-        ALL_STAFF_CHECKINS = chkData.checkins || [];
       }
     } catch (fallbackErr) {
       console.error("Failed to load fallback JSON:", fallbackErr);
