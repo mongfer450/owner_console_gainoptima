@@ -265,12 +265,23 @@
           </div>
 
           <!-- Dedicated Container: Monthly Target -->
-          <div class="card target-section-card">
+          <div class="card target-section-card" id="targetSectionCard">
             <div class="card-header">
               <div>
                 <h2 class="card-title">เป้าหมายยอดขายเดือนนี้</h2>
               </div>
-              <span class="badge badge-neutral tabular" id="targetDaysLeftLabel">เหลือ 0 วัน</span>
+              <div class="target-header-right">
+                <span class="badge badge-neutral tabular" id="targetDaysLeftLabel">เหลือ 0 วัน</span>
+                <button type="button" class="icon-btn target-edit-icon-btn" id="toggleTargetEditBtn" aria-expanded="false" aria-label="ปรับเป้าหมาย" title="ปรับเป้าหมาย">
+                  <svg id="targetEditIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                  </svg>
+                  <svg id="targetDoneIcon" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div class="target-cards-grid">
@@ -281,10 +292,12 @@
                   <span class="status-badge tabular" id="totalTargetPct">0%</span>
                 </div>
                 <div class="inline-target-row">
-                  <span class="target-amt-big tabular" id="totalTargetAmt">฿1,500,000</span>
-                  <span class="inline-pct-wrap"><input type="number" id="monthlyTargetInput" class="inline-total-input tabular" value="1500000" min="0" step="50000" aria-label="พิมพ์ Target ยอดขายรวม" /></span>
+                  <label class="target-amt-editor">
+                    <span class="target-amt-currency">฿</span>
+                    <input type="text" inputmode="numeric" id="monthlyTargetInput" class="target-amt-input tabular" value="1,500,000" aria-label="พิมพ์ Target ยอดขายรวม" />
+                  </label>
                 </div>
-                <input type="range" id="monthlyTargetSlider" class="compact-slider" min="500000" max="3000000" step="50000" value="1500000" aria-label="ปรับ Target ยอดขายรวม" />
+                <input type="range" id="monthlyTargetSlider" class="compact-slider target-edit-only" min="500000" max="3000000" step="50000" value="1500000" aria-label="ปรับ Target ยอดขายรวม" />
                 <div class="mini-progress-track">
                   <div class="mini-progress-fill" id="totalProgressFill" style="width:0%"></div>
                 </div>
@@ -298,10 +311,13 @@
                   <span class="status-badge tabular" id="mbTargetPct">0%</span>
                 </div>
                 <div class="inline-target-row">
-                  <span class="target-amt-big tabular" id="mbTargetAmt">฿450,000</span>
-                  <span class="inline-pct-wrap"><input type="number" id="targetMbPctInput" class="inline-pct tabular" value="30" min="0" max="100" />%</span>
+                  <label class="target-amt-editor">
+                    <span class="target-amt-currency">฿</span>
+                    <input type="text" inputmode="numeric" id="mbTargetInput" class="target-amt-input tabular" value="450,000" aria-label="พิมพ์ Target MB" />
+                  </label>
+                  <span class="inline-pct-wrap target-edit-only"><input type="number" id="targetMbPctInput" class="inline-pct tabular" value="30" min="0" max="100" />%</span>
                 </div>
-                <input type="range" id="mbSplitSlider" class="compact-slider" min="0" max="100" value="30" aria-label="ปรับสัดส่วน Target MB" />
+                <input type="range" id="mbSplitSlider" class="compact-slider target-edit-only" min="0" max="100" value="30" aria-label="ปรับสัดส่วน Target MB" />
                 <div class="mini-progress-track">
                   <div class="mini-progress-fill" id="mbProgressFill" style="width:0%"></div>
                 </div>
@@ -315,10 +331,13 @@
                   <span class="status-badge tabular" id="ptTargetPct">0%</span>
                 </div>
                 <div class="inline-target-row">
-                  <span class="target-amt-big tabular" id="ptTargetAmt">฿1,050,000</span>
-                  <span class="inline-pct-wrap"><input type="number" id="targetPtPctInput" class="inline-pct tabular" value="70" min="0" max="100" />%</span>
+                  <label class="target-amt-editor">
+                    <span class="target-amt-currency">฿</span>
+                    <input type="text" inputmode="numeric" id="ptTargetInput" class="target-amt-input tabular" value="1,050,000" aria-label="พิมพ์ Target PT" />
+                  </label>
+                  <span class="inline-pct-wrap target-edit-only"><input type="number" id="targetPtPctInput" class="inline-pct tabular" value="70" min="0" max="100" />%</span>
                 </div>
-                <input type="range" id="ptSplitSlider" class="compact-slider" min="0" max="100" value="70" aria-label="ปรับสัดส่วน Target PT" />
+                <input type="range" id="ptSplitSlider" class="compact-slider target-edit-only" min="0" max="100" value="70" aria-label="ปรับสัดส่วน Target PT" />
                 <div class="mini-progress-track">
                   <div class="mini-progress-fill" id="ptProgressFill" style="width:0%"></div>
                 </div>

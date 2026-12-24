@@ -45,18 +45,27 @@ function loadSavedTarget() {
     const raw = localStorage.getItem(STORAGE_KEY_TARGET);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        amount: Number.isFinite(Number(parsed.amount)) && Number(parsed.amount) >= 0 ? Number(parsed.amount) : 1500000,
-        ptPct: Number.isFinite(Number(parsed.ptPct)) ? Math.min(100, Math.max(0, Number(parsed.ptPct))) : 70
-      };
+      const amount = Number.isFinite(Number(parsed.amount)) && Number(parsed.amount) >= 0 ? Number(parsed.amount) : 1500000;
+      const ptPct = Number.isFinite(Number(parsed.ptPct)) ? Math.min(100, Math.max(0, Number(parsed.ptPct))) : 70;
+      const ptAmount = Number.isFinite(Number(parsed.ptAmount)) && Number(parsed.ptAmount) >= 0 ? Number(parsed.ptAmount) : Math.round(amount * (ptPct / 100));
+      const mbAmount = Number.isFinite(Number(parsed.mbAmount)) && Number(parsed.mbAmount) >= 0 ? Number(parsed.mbAmount) : Math.max(0, amount - ptAmount);
+      return { amount: mbAmount + ptAmount, ptPct, mbAmount, ptAmount };
     }
   } catch (_) {}
-  return { amount: 1500000, ptPct: 70 };
+  return { amount: 1500000, ptPct: 70, mbAmount: 450000, ptAmount: 1050000 };
 }
 
 function saveTargetState() {
   try {
-    localStorage.setItem(STORAGE_KEY_TARGET, JSON.stringify({ amount: state.targetAmount, ptPct: state.targetPtPct }));
+    localStorage.setItem(
+      STORAGE_KEY_TARGET,
+      JSON.stringify({
+        amount: state.targetAmount,
+        ptPct: state.targetPtPct,
+        mbAmount: state.targetMbAmount,
+        ptAmount: state.targetPtAmount
+      })
+    );
   } catch (_) {}
 }
 
@@ -74,6 +83,8 @@ const state = {
   checkinDate: getTodayISO(),
   targetAmount: savedTarget.amount,
   targetPtPct: savedTarget.ptPct,
+  targetMbAmount: savedTarget.mbAmount,
+  targetPtAmount: savedTarget.ptAmount,
   timeframe: "month",
   pkgHistMetric: "baht",
   selectedStaff: "",
@@ -525,22 +536,33 @@ function applyMetricTarget(prefix, actual, target, daysLeft) {
   }
 }
 
+function formatTargetInputVal(n) {
+  if (state.privacy) return "•••,•••";
+  return Math.round(Math.max(0, Number(n) || 0)).toLocaleString("en-US");
+}
+
 function renderTargetPlanner(mtdTotal, mtdMb, mtdPt) {
-  const target = Math.max(0, Number(state.targetAmount) || 0);
-  const ptPct = Math.min(100, Math.max(0, Number(state.targetPtPct) || 0));
-  const mbPct = 100 - ptPct;
+  const mbTarget = Math.max(0, Number(state.targetMbAmount) || 0);
+  const ptTarget = Math.max(0, Number(state.targetPtAmount) || 0);
+  const target = mbTarget + ptTarget;
+  state.targetAmount = target;
 
   const now = new Date();
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const daysLeft = Math.max(1, daysInMonth - now.getDate());
   document.getElementById("targetDaysLeftLabel").textContent = `เหลือ ${daysLeft} วัน`;
 
-  const mbTarget = target * (mbPct / 100);
-  const ptTarget = target * (ptPct / 100);
-
-  document.getElementById("totalTargetAmt").textContent = fmtTHB(target);
-  document.getElementById("mbTargetAmt").textContent = fmtTHB(mbTarget);
-  document.getElementById("ptTargetAmt").textContent = fmtTHB(ptTarget);
+  const syncInput = (id, val) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.readOnly = state.privacy;
+    if (document.activeElement !== el || state.privacy) {
+      el.value = formatTargetInputVal(val);
+    }
+  };
+  syncInput("monthlyTargetInput", target);
+  syncInput("mbTargetInput", mbTarget);
+  syncInput("ptTargetInput", ptTarget);
 
   applyMetricTarget("total", mtdTotal, target, daysLeft);
   applyMetricTarget("mb", mtdMb, mbTarget, daysLeft);
@@ -1789,13 +1811,14 @@ function renderStaffTab() {
       .map((item, idx) => {
         const rank = idx + 1;
         const rowCls = rank <= 3 ? `rank-${rank}` : "";
-        const rankCls = rank <= 3 ? `medal-${rank}` : "";
-        const rankLabel = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : String(rank);
+        const role = getStaffRole(item.name);
+        const roleLabel = role === "admin" ? "AD" : role.slice(0, 2).toUpperCase();
+        const roleCls = role === "admin" ? "role-admin" : "role-pt";
         const ptSub = item.ptCount > 0 ? `${item.ptCount} รายการ PT` : "";
         return `
           <button type="button" class="lb-row ${rowCls}" data-staff="${item.name}">
             <div class="lb-left">
-              <span class="lb-rank ${rankCls} tabular">${rankLabel}</span>
+              <span class="checkin-avatar ${roleCls}">${roleLabel}</span>
               <div class="lb-info">
                 <span class="lb-name">${item.name}</span>
                 <span class="lb-sub tabular">MB ${fmtTHB(item.mbRev)} · รวม ${fmtTHB(item.totalRev)}</span>
@@ -2319,23 +2342,45 @@ function initEvents() {
 
   const today = getTodayISO();
 
-  // Inline Monthly Target Calculator controls (Total / MB / PT)
+  // Toggle Target Edit Mode (keeps default view clean like v1, reveals sliders & % when clicked)
+  const targetSectionCard = document.getElementById("targetSectionCard");
+  const toggleTargetEditBtn = document.getElementById("toggleTargetEditBtn");
+  const targetEditIcon = document.getElementById("targetEditIcon");
+  const targetDoneIcon = document.getElementById("targetDoneIcon");
+  if (toggleTargetEditBtn && targetSectionCard) {
+    toggleTargetEditBtn.addEventListener("click", () => {
+      const isEditing = targetSectionCard.classList.toggle("editing");
+      toggleTargetEditBtn.setAttribute("aria-expanded", String(isEditing));
+      toggleTargetEditBtn.title = isEditing ? "เสร็จสิ้น" : "ปรับเป้าหมาย";
+      if (targetEditIcon) targetEditIcon.classList.toggle("hidden", isEditing);
+      if (targetDoneIcon) targetDoneIcon.classList.toggle("hidden", !isEditing);
+    });
+  }
+
+  // Inline Monthly Target Calculator controls (Manual Total / MB / PT + Sliders)
   const targetInput = document.getElementById("monthlyTargetInput");
+  const mbTargetInput = document.getElementById("mbTargetInput");
+  const ptTargetInput = document.getElementById("ptTargetInput");
   const targetSlider = document.getElementById("monthlyTargetSlider");
   const ptPctInput = document.getElementById("targetPtPctInput");
   const mbPctInput = document.getElementById("targetMbPctInput");
   const ptSlider = document.getElementById("ptSplitSlider");
   const mbSlider = document.getElementById("mbSplitSlider");
 
-  targetInput.value = state.targetAmount;
-  targetSlider.value = Math.min(3000000, Math.max(500000, state.targetAmount));
-  ptPctInput.value = state.targetPtPct;
-  mbPctInput.value = 100 - state.targetPtPct;
-  ptSlider.value = state.targetPtPct;
-  mbSlider.value = 100 - state.targetPtPct;
+  const parseTargetDigits = (val) => Math.max(0, Number(String(val || "").replace(/[^0-9]/g, "")) || 0);
+
+  const syncSlidersAndPct = () => {
+    targetSlider.value = Math.min(3000000, Math.max(500000, state.targetAmount));
+    ptPctInput.value = state.targetPtPct;
+    mbPctInput.value = 100 - state.targetPtPct;
+    ptSlider.value = state.targetPtPct;
+    mbSlider.value = 100 - state.targetPtPct;
+  };
+  syncSlidersAndPct();
 
   const syncTargetUI = () => {
     saveTargetState();
+    syncSlidersAndPct();
     const mtdTx = getCurrentMonthTransactionsRaw();
     const mtdTotal = mtdTx.reduce((s, t) => s + t.amount, 0);
     const mtdMb = mtdTx.filter((t) => t.category === "MB").reduce((s, t) => s + t.amount, 0);
@@ -2344,23 +2389,53 @@ function initEvents() {
   };
 
   const setTotalTarget = (val) => {
-    const num = Math.max(0, Number(val) || 0);
+    const num = parseTargetDigits(val);
     state.targetAmount = num;
-    targetInput.value = num;
-    targetSlider.value = Math.min(3000000, Math.max(500000, num));
+    state.targetPtAmount = Math.round(num * (state.targetPtPct / 100));
+    state.targetMbAmount = Math.max(0, num - state.targetPtAmount);
     syncTargetUI();
   };
 
-  targetInput.addEventListener("input", (e) => setTotalTarget(e.target.value));
+  const setMbTarget = (val) => {
+    state.targetMbAmount = parseTargetDigits(val);
+    state.targetAmount = state.targetMbAmount + state.targetPtAmount;
+    state.targetPtPct = state.targetAmount > 0 ? Math.round((state.targetPtAmount / state.targetAmount) * 100) : 0;
+    syncTargetUI();
+  };
+
+  const setPtTarget = (val) => {
+    state.targetPtAmount = parseTargetDigits(val);
+    state.targetAmount = state.targetMbAmount + state.targetPtAmount;
+    state.targetPtPct = state.targetAmount > 0 ? Math.round((state.targetPtAmount / state.targetAmount) * 100) : 0;
+    syncTargetUI();
+  };
+
+  const wireManualAmtInput = (el, onVal, getCurrent) => {
+    if (!el) return;
+    el.addEventListener("focus", () => {
+      if (state.privacy) return;
+      el.value = String(Math.round(getCurrent()));
+      el.select();
+    });
+    el.addEventListener("input", (e) => {
+      if (state.privacy) return;
+      onVal(e.target.value);
+    });
+    el.addEventListener("blur", () => {
+      el.value = formatTargetInputVal(getCurrent());
+    });
+  };
+
+  wireManualAmtInput(targetInput, setTotalTarget, () => state.targetAmount);
+  wireManualAmtInput(mbTargetInput, setMbTarget, () => state.targetMbAmount);
+  wireManualAmtInput(ptTargetInput, setPtTarget, () => state.targetPtAmount);
   targetSlider.addEventListener("input", (e) => setTotalTarget(e.target.value));
 
   const setPtSplit = (val) => {
     const clamped = Math.min(100, Math.max(0, Math.round(Number(val) || 0)));
     state.targetPtPct = clamped;
-    ptPctInput.value = clamped;
-    mbPctInput.value = 100 - clamped;
-    ptSlider.value = clamped;
-    mbSlider.value = 100 - clamped;
+    state.targetPtAmount = Math.round(state.targetAmount * (clamped / 100));
+    state.targetMbAmount = Math.max(0, state.targetAmount - state.targetPtAmount);
     syncTargetUI();
   };
 

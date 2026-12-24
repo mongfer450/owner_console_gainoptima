@@ -982,11 +982,14 @@ tr:hover td {
 .checkin-status-badge {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 58px;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+  text-align: center;
 }
 
 .checkin-status-ontime {
@@ -1047,13 +1050,18 @@ tr:hover td {
 }
 
 .checkin-time {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
   font-family: var(--font-mono);
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--emerald);
-  background: var(--emerald-dim);
+  color: var(--text-secondary);
+  background: var(--slate-pill);
   padding: 3px 9px;
   border-radius: var(--radius-pill);
+  text-align: center;
 }
 
 .biz-mtd-layout {
@@ -1552,11 +1560,11 @@ tr:hover td {
   text-align: right;
 }
 
-/* Package Compact Summary List */
+/* Package Compact Summary List (Clean flat rows with hairline dividers) */
 .pkg-summary-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .pkg-summary-item {
@@ -1564,10 +1572,20 @@ tr:hover td {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  padding: 9px 2px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pkg-summary-item:first-child {
+  padding-top: 2px;
+}
+
+.pkg-summary-item:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
 }
 
 .pkg-summary-left {
@@ -1579,7 +1597,8 @@ tr:hover td {
 
 .pkg-summary-name {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 13.5px;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1592,12 +1611,12 @@ tr:hover td {
 
 .pkg-summary-val {
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--gold);
 }
 
 .pkg-summary-sub {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -2179,10 +2198,8 @@ tr:hover td {
     margin-top: 2px;
   }
 
-  /* Mobile Clean Mode: keep summary cards, period arrows, & mobile filter nav; hide heavy desktop tables/controls */
+  /* Mobile Clean Mode: keep summary cards, period arrows, target sliders, & mobile filter nav; hide heavy desktop tables/controls */
   #compareBanner,
-  .compact-slider,
-  .inline-pct-wrap,
   #goToExplorerBtn,
   #chartModePills,
   #staffSalesFilterPills,
@@ -2273,6 +2290,37 @@ tr:hover td {
     font-size: 11.5px;
     padding: 2px 7px;
     flex-shrink: 0;
+  }
+
+  /* Compact Leaderboard rows on Mobile */
+  .lb-row {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+
+  .lb-left {
+    gap: 8px;
+  }
+
+  .lb-info,
+  .lb-right {
+    gap: 1px;
+  }
+
+  .lb-name,
+  .lb-amount {
+    font-size: 13.5px;
+    line-height: 1.25;
+  }
+
+  .lb-sub {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .lb-delta {
+    font-size: 10.5px;
+    line-height: 1.2;
   }
 
   .modal-overlay {
@@ -2769,6 +2817,79 @@ tr:hover td {
   color: var(--text);
 }
 
+.target-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.target-edit-icon-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.target-section-card.editing .target-edit-icon-btn {
+  border-color: var(--gold);
+  background: var(--gold-dim);
+  color: var(--gold);
+}
+
+.target-edit-only {
+  display: none !important;
+}
+
+.target-section-card.editing .target-edit-only {
+  display: inline-flex !important;
+}
+
+.target-section-card.editing .compact-slider.target-edit-only {
+  display: block !important;
+}
+
+.target-amt-editor {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease, padding 0.15s ease;
+  cursor: text;
+}
+
+.target-section-card.editing .target-amt-editor,
+.target-amt-editor:focus-within {
+  padding: 2px 8px 2px 6px;
+  border-color: var(--gold);
+  background: var(--bg-elevated);
+}
+
+.target-amt-editor:focus-within {
+  box-shadow: 0 0 0 2px var(--gold-dim);
+}
+
+.target-amt-currency {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.target-amt-input {
+  width: 112px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  padding: 0;
+}
+
+.target-amt-input:focus {
+  outline: none;
+}
+
 @media (max-width: 900px) {
   .target-cards-grid {
     grid-template-columns: 1fr;
@@ -2813,7 +2934,7 @@ tr:hover td {
 
 .compact-slider {
   width: 100%;
-  height: 4px;
+  height: 5px;
   accent-color: var(--gold);
   cursor: pointer;
 }
