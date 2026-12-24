@@ -6,8 +6,11 @@
   <title>Gain Optima — Owner Console</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://docs.google.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -17,12 +20,6 @@
     <!-- Sidebar -->
     <aside class="sidebar" id="sidebar">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L20.5 6.8V17.2L12 22L3.5 17.2V6.8L12 2Z" stroke="currentColor" stroke-width="1.9" />
-            <path d="M8.5 12.5L11 15L15.8 9.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </div>
         <div>
           <div class="brand-name">Gain Optima</div>
           <div class="brand-sub">Owner Console</div>
@@ -45,6 +42,12 @@
             <path d="M21 21l-4.35-4.35" stroke-linecap="round" />
           </svg>
           <span data-i18n="navExplorer">วิเคราะห์ยอดขาย</span>
+        </button>
+        <button class="nav-item" data-view="report">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M18 20V10M12 20V4M6 20v-6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span data-i18n="navReport">วิเคราะห์ลูกค้า</span>
         </button>
         <button class="nav-item" data-view="packages">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
@@ -696,47 +699,74 @@
 
         <!-- VIEW 4: STAFF PERFORMANCE & ATTENDANCE (การทำงานพนักงาน) -->
         <section id="view-staff" class="view">
-          <!-- Staff Selector Dropdown + Month Stepper (Desktop & Mobile) -->
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">เลือกดูข้อมูลพนักงานแต่ละคน</h2>
-                <p class="card-subtitle">เลือกชื่อพนักงานหรือเปลี่ยนเดือนเพื่อดูประวัติย้อนหลัง</p>
+          <!-- Staff Sub-tabs Navigation -->
+          <div class="rep-subtabs" id="staffSubTabs" role="tablist">
+            <button type="button" class="rep-tab-btn active" data-staff-sec="staff_sec_leaderboard">ดูภาพรวม</button>
+            <button type="button" class="rep-tab-btn" data-staff-sec="staff_sec_overview">ข้อมูลพนักงาน</button>
+            <button type="button" class="rep-tab-btn" data-staff-sec="rep_sec6">การทำงานเทรนเนอร์</button>
+          </div>
+
+          <!-- STAFF TAB 1: OVERVIEW (LEADERBOARD + ALL STAFF SUMMARY) -->
+          <div id="staff_sec_leaderboard" class="rep-section active">
+            <div class="card leaderboard-card" id="staffLeaderboardCard">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">Leaderboard ยอดขาย PT</h2>
+                  <p class="card-subtitle" id="staffLeaderboardSubtitle">จัดอันดับยอดขาย PT เดือนปัจจุบัน · แตะชื่อเพื่อดูรายละเอียดรายคน</p>
+                </div>
+                <span class="badge badge-gold" id="staffLeaderboardMonthBadge">เดือนนี้</span>
               </div>
-              <div class="today-summary-pills">
-                <button type="button" class="btn btn-ghost btn-sm hidden" id="backToLeaderboardBtn">← Leaderboard</button>
-                <span class="badge badge-gold tabular" id="staffTotalCountBadge">0 คน</span>
+              <div class="leaderboard-list" id="staffLeaderboardList"></div>
+            </div>
+
+            <!-- All Staff Summary Comparison Table -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">ตารางสรุปการทำงานพนักงานทุกคน</h2>
+                  <p class="card-subtitle">คลิกแถวพนักงานเพื่อดูรายละเอียดรายบุคคล</p>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>พนักงาน</th>
+                      <th class="text-right">ยอดขายเดือนนี้</th>
+                      <th class="text-right">ยอดขายเดือนที่แล้ว</th>
+                      <th class="text-right">ยอดขายทั้งหมด</th>
+                      <th class="text-right">เข้างาน</th>
+                      <th class="text-right">สาย</th>
+                      <th class="text-right">ขาด</th>
+                    </tr>
+                  </thead>
+                  <tbody id="allStaffSummaryBody"></tbody>
+                </table>
               </div>
             </div>
-            <div class="staff-controls-row">
-              <select id="mobileStaffSelect" class="select staff-name-select" aria-label="เลือกชื่อพนักงาน"></select>
+          </div>
+
+          <!-- STAFF TAB 2: INDIVIDUAL -->
+          <div id="staff_sec_overview" class="rep-section">
+            <!-- Month Stepper -->
+            <div class="staff-month-bar">
               <div class="staff-month-stepper">
                 <button type="button" class="stepper-btn" id="staffPrevMonthBtn" title="เดือนก่อนหน้า" aria-label="เดือนก่อนหน้า">‹</button>
                 <span class="staff-month-label tabular" id="staffActiveMonthLabel">ธ.ค. 2026</span>
                 <button type="button" class="stepper-btn" id="staffNextMonthBtn" title="เดือนถัดไป" aria-label="เดือนถัดไป">›</button>
               </div>
             </div>
-          </div>
 
-          <!-- Staff Leaderboard (Shown when no individual staff is selected) -->
-          <div class="card leaderboard-card" id="staffLeaderboardCard">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Leaderboard ยอดขาย PT</h2>
-                <p class="card-subtitle" id="staffLeaderboardSubtitle">จัดอันดับยอดขาย PT เดือนปัจจุบัน · แตะชื่อเพื่อดูรายละเอียดรายคน</p>
-              </div>
-              <span class="badge badge-gold" id="staffLeaderboardMonthBadge">เดือนนี้</span>
-            </div>
-            <div class="leaderboard-list" id="staffLeaderboardList"></div>
-          </div>
-
-          <!-- Individual Staff Details (Shown when a staff member is selected) -->
-          <div id="staffIndividualWrap" class="staff-individual-wrap hidden">
+            <!-- Individual Staff Details -->
+            <div id="staffIndividualWrap" class="staff-individual-wrap">
           <!-- Selected Staff KPIs -->
           <div class="kpi-grid">
             <div class="card kpi-card kpi-primary">
               <div class="kpi-header">
-                <span class="kpi-label" id="staffKpiNameLabel">ยอดขายเดือนนี้</span>
+                <div class="staff-kpi-title-select">
+                  <span class="kpi-label">ยอดขายเดือนนี้</span>
+                  <select id="mobileStaffSelect" class="select staff-inline-select" aria-label="เลือกชื่อพนักงาน"></select>
+                </div>
                 <span class="badge badge-gold" id="staffThisMonthBadge">เดือนนี้</span>
               </div>
               <div class="kpi-value tabular" id="staffThisMonthRev">฿0</div>
@@ -902,30 +932,587 @@
             </div>
           </div>
           </div>
+          </div>
 
-          <!-- All Staff Summary Comparison Table -->
-          <div class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">ตารางสรุปการทำงานพนักงานทุกคน</h2>
-                <p class="card-subtitle">คลิกแถวพนักงานเพื่อสลับดูรายละเอียดด้านบน</p>
+          <!-- STAFF TAB 3: TRAINER WORK LOG -->
+          <div id="rep_sec6" class="rep-section">
+            <div class="card">
+              <div class="card-header" style="align-items:center">
+                <h2 class="card-title">การทำงานของเทรนเนอร์ (Trainer Log)</h2>
+              </div>
+              <div class="today-summary-pills" style="flex-wrap:wrap;margin-bottom:12px">
+                <div class="staff-kpi-title-select">
+                  <span class="query-label" style="margin:0">เทรนเนอร์:</span>
+                  <select id="rep_s6_trainer" class="select staff-inline-select" aria-label="เลือกเทรนเนอร์"></select>
+                </div>
+                <div class="timeframe-pills" id="rep_s6_scope_group">
+                  <button type="button" id="rep_s6_scope_att" class="pill-btn active" data-rep-action="setSec6Scope" data-rep-val="attendance">พนักงานปัจจุบัน</button>
+                  <button type="button" id="rep_s6_scope_all" class="pill-btn" data-rep-action="setSec6Scope" data-rep-val="all">รวมทั้งหมด</button>
+                </div>
+                <div class="s6-filter-anchor">
+                  <button type="button" id="rep_s6_filter_btn" class="s6-filter-pill" aria-expanded="false" aria-label="ตัวกรองข้อมูล">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round" />
+                    </svg>
+                    <span class="tabular" id="rep_s6_timeframe_badge">—</span>
+                    <span class="mobile-filter-badge hidden" id="rep_s6_filter_badge">0</span>
+                  </button>
+
+                  <div class="rep-s6-filter-popover" id="rep_s6_filter_overlay" role="dialog" aria-label="ตัวกรองข้อมูลเทรนเนอร์">
+                    <div class="rep-s6-filter-popup">
+                      <div class="rep-filter-bar rep-s6-filter-bar" id="rep_s6_filter_bar">
+                        <div class="rep-filter-group">
+                          <label class="query-label">ประเภทงาน</label>
+                          <select id="rep_s6_type" class="select"></select>
+                        </div>
+                        <div class="rep-filter-group">
+                          <label class="query-label">เดือน</label>
+                          <select id="rep_s6_mo" class="select"></select>
+                        </div>
+                        <div class="rep-filter-group">
+                          <label class="query-label">วันในสัปดาห์</label>
+                          <select id="rep_s6_dow" class="select">
+                            <option value="">ทั้งหมด</option>
+                            <option value="0">จันทร์</option><option value="1">อังคาร</option>
+                            <option value="2">พุธ</option><option value="3">พฤหัสบดี</option>
+                            <option value="4">ศุกร์</option><option value="5">เสาร์</option>
+                            <option value="6">อาทิตย์</option>
+                          </select>
+                        </div>
+                        <div class="rep-filter-group">
+                          <label class="query-label">ช่วงเวลา</label>
+                          <select id="rep_s6_slot" class="select">
+                            <option value="">ทุกช่วงเวลา</option>
+                            <option value="0">เช้าตรู่ (06–08)</option>
+                            <option value="1">สาย (09–11)</option>
+                            <option value="2">บ่าย (12–15)</option>
+                            <option value="3">เย็น (16–18)</option>
+                            <option value="4">ค่ำ (19–21)</option>
+                          </select>
+                        </div>
+                        <div class="rep-filter-group rep-filter-search">
+                          <label class="query-label">ค้นหาเทรนเนอร์ / ลูกค้า / แพคเกจ</label>
+                          <input type="text" id="rep_s6_q" class="input" placeholder="พิมพ์ชื่อเทรนเนอร์, ลูกค้า หรือแพคเกจ..." />
+                        </div>
+                        <div class="rep-s6-filter-actions">
+                          <button type="button" class="btn btn-secondary btn-sm" data-rep-action="resetSec6">ล้างตัวกรอง</button>
+                          <button type="button" class="btn btn-primary btn-sm" id="rep_s6_filter_done">ปิด</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="rep_s6_empty" class="rep-empty-state" style="display:none">
+                <div class="rep-empty-title">ยังไม่มีข้อมูลในแท็บ Trainer_Log</div>
+                <p class="rep-empty-desc">Export ไฟล์จาก Gymmo (รายงาน → เทรนเนอร์ → บันทึกการทำงาน) แล้วนำเข้าทับแท็บ <strong>Trainer_Log</strong> ใน Google Sheet จากนั้นกด <strong>ซิงก์ข้อมูลล่าสุด</strong></p>
+                <div class="rep-empty-actions">
+                  <a class="btn btn-primary btn-sm" id="repOpenTrainerSheetBtn" href="https://docs.google.com/spreadsheets/d/1FMDEqSIhzoPaN4vxvNkY9Y8Jh-L07mTf4RqV8k8xCjI/edit#gid=961216495" target="_blank" rel="noopener">เปิดแท็บ Trainer_Log ↗</a>
+                  <button type="button" class="btn btn-secondary btn-sm" data-rep-action="refreshTrainer">ซิงก์ข้อมูลล่าสุด</button>
+                </div>
+              </div>
+
+              <div id="rep_s6_content">
+                <div id="rep_s6_overview_wrap">
+                  <div class="rep-mini-kpi-row" id="rep_s6_kpis"></div>
+
+                  <div class="rep-grid-2" style="margin-bottom:16px">
+                    <div class="rep-chart-box"><canvas id="rep_chart_s6_trainers"></canvas></div>
+                    <div class="rep-chart-box"><canvas id="rep_chart_s6_trend"></canvas></div>
+                  </div>
+
+                  <div id="rep_s6_trainer_wrap">
+                    <div class="table-wrap rep-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th data-rep-sort="sec6Trainer:trainer">เทรนเนอร์ ↕</th>
+                            <th class="text-right" data-rep-sort="sec6Trainer:sessions">จำนวนคาบ ↕</th>
+                            <th class="text-right" data-rep-sort="sec6Trainer:clients">ลูกค้า (คน) ↕</th>
+                            <th class="text-right" data-rep-sort="sec6Trainer:hours">ชั่วโมงรวม ↕</th>
+                            <th>ประเภทหลัก</th>
+                            <th class="text-right">ช่วงพีค</th>
+                            <th class="text-right" data-rep-sort="sec6Trainer:share">สัดส่วน ↕</th>
+                          </tr>
+                        </thead>
+                        <tbody id="rep_s6_trainer_body"></tbody>
+                        <tfoot id="rep_s6_trainer_foot"></tfoot>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="rep_s6_detail_wrap" style="display:none">
+                  <div class="card-header" style="margin-bottom:12px">
+                    <button type="button" class="btn btn-ghost btn-sm" data-rep-action="backSec6Overview">← ดูรวมทุกคน</button>
+                    <span class="badge badge-gold" id="rep_s6_detail_badge">—</span>
+                  </div>
+
+                  <div class="rep-mini-kpi-row" id="rep_s6_detail_kpis"></div>
+
+                  <div class="rep-chart-box" style="margin-bottom:16px"><canvas id="rep_chart_s6_detail_trend"></canvas></div>
+
+                  <h3 class="rep-sub-heading">รายชื่อลูกค้าที่เทรน</h3>
+                  <div class="table-wrap rep-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ลูกค้า</th>
+                          <th>ประเภท / แพ็กเกจ</th>
+                          <th class="text-right">จำนวนคาบ</th>
+                          <th class="text-right">ชั่วโมงรวม</th>
+                          <th class="text-right">เทรนล่าสุด</th>
+                        </tr>
+                      </thead>
+                      <tbody id="rep_s6_detail_clients_body"></tbody>
+                      <tfoot id="rep_s6_detail_clients_foot"></tfoot>
+                    </table>
+                  </div>
+                </div>
               </div>
             </div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>พนักงาน</th>
-                    <th class="text-right">ยอดขายเดือนนี้</th>
-                    <th class="text-right">ยอดขายเดือนที่แล้ว</th>
-                    <th class="text-right">ยอดขายทั้งหมด</th>
-                    <th class="text-right">เข้างาน</th>
-                    <th class="text-right">สาย</th>
-                    <th class="text-right">ขาด</th>
-                  </tr>
-                </thead>
-                <tbody id="allStaffSummaryBody"></tbody>
-              </table>
+          </div>
+        </section>
+
+        <!-- VIEW 5: CUSTOMER ANALYTICS REPORT (วิเคราะห์ลูกค้า — Gymmo Google Sheet) -->
+        <section id="view-report" class="view">
+          <!-- Sub-tabs Navigation -->
+          <div class="rep-subtabs" id="repSubTabs" role="tablist">
+            <button type="button" class="rep-tab-btn active" data-sec="rep_sec1">1. ประชากรลูกค้า</button>
+            <button type="button" class="rep-tab-btn" data-sec="rep_sec2">2. ยอดซื้อรายบุคคล</button>
+            <button type="button" class="rep-tab-btn" data-sec="rep_sec3">3. แพคเกจตามวัย</button>
+            <button type="button" class="rep-tab-btn" data-sec="rep_sec4">4. เวลาใช้บริการ</button>
+            <button type="button" class="rep-tab-btn" data-sec="rep_sec5">5. Check-in Trends</button>
+          </div>
+
+          <!-- SUB-SECTION 1: DEMOGRAPHICS -->
+          <div id="rep_sec1" class="rep-section active">
+            <div class="kpi-grid rep-kpi-grid" id="rep_topKpis"></div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">จำแนกกลุ่มประชากรลูกค้า</h2>
+                  <p class="card-subtitle">โครงสร้างอายุ สถานะสมาชิก และมูลค่าการซื้อของสมาชิกทั้งหมด</p>
+                </div>
+              </div>
+              <div class="rep-filter-bar">
+                <div class="rep-filter-group">
+                  <label class="query-label">กลุ่มช่วงวัย</label>
+                  <select id="rep_s1_ag" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">สถานะสมาชิก</label>
+                  <select id="rep_s1_st" class="select">
+                    <option value="">ทั้งหมด</option>
+                    <option value="Active">Active</option>
+                    <option value="Ready to use">Ready to use</option>
+                    <option value="On hold">On hold</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group rep-filter-search">
+                  <label class="query-label">ค้นหาชื่อ / Member ID</label>
+                  <input type="text" id="rep_s1_q" class="input" placeholder="พิมพ์ชื่อ หรือ M-0000..." />
+                </div>
+                <button type="button" class="btn btn-secondary" data-rep-action="resetSec1">ล้างตัวกรอง</button>
+              </div>
+
+              <div class="rep-mini-kpi-row" id="rep_s1_kpis"></div>
+
+              <div class="rep-charts-row">
+                <div class="rep-chart-box"><canvas id="rep_chart_s1_age"></canvas></div>
+                <div class="rep-chart-box"><canvas id="rep_chart_s1_status"></canvas></div>
+              </div>
+
+              <h3 class="rep-sub-heading">ตารางสรุปกลุ่มประชากรตามช่วงวัย</h3>
+              <div class="table-wrap rep-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>กลุ่มช่วงวัย</th>
+                      <th class="text-right">สมาชิก (คน)</th>
+                      <th class="text-right">สัดส่วน</th>
+                      <th class="text-right">Active</th>
+                      <th class="text-right">Ready</th>
+                      <th class="text-right">On hold</th>
+                      <th class="text-right">Inactive</th>
+                      <th class="text-right">อายุเฉลี่ย</th>
+                      <th class="text-right">ยอดซื้อรวม</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep_s1_sum_body"></tbody>
+                  <tfoot id="rep_s1_sum_foot"></tfoot>
+                </table>
+              </div>
+
+              <div class="rep-s1-members-mobile-hide">
+                <h3 class="rep-sub-heading" style="margin-top:18px">รายชื่อสมาชิกรายบุคคล</h3>
+                <div class="table-wrap rep-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-rep-sort="sec1:id">Member ID ↕</th>
+                        <th data-rep-sort="sec1:name">ชื่อ-นามสกุล ↕</th>
+                        <th data-rep-sort="sec1:bday">วันเกิด ↕</th>
+                        <th class="text-right" data-rep-sort="sec1:age">อายุ ↕</th>
+                        <th data-rep-sort="sec1:ag">กลุ่มช่วงวัย ↕</th>
+                        <th data-rep-sort="sec1:st">สถานะ ↕</th>
+                        <th class="text-right" data-rep-sort="sec1:chk">Check-in ↕</th>
+                        <th class="text-right" data-rep-sort="sec1:spend">ยอดซื้อรวม ↕</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rep_s1_det_body"></tbody>
+                  </table>
+                </div>
+                <div class="rep-pagination" id="rep_s1_pag"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-SECTION 2: CUSTOMER PACKAGES & SPEND -->
+          <div id="rep_sec2" class="rep-section">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">แพคเกจและยอดซื้อรายบุคคล</h2>
+                  <p class="card-subtitle">เชื่อมโยงข้อมูลการเงินกับฐานข้อมูลสมาชิก (ค่าเริ่มต้นแสดงเฉพาะบิลที่ชำระแล้ว)</p>
+                </div>
+                <div class="timeframe-pills">
+                  <button type="button" id="rep_s2_view_cust" class="pill-btn active" data-rep-action="setSec2View" data-rep-val="cust">สรุปรายบุคคล</button>
+                  <button type="button" id="rep_s2_view_tx" class="pill-btn" data-rep-action="setSec2View" data-rep-val="tx">รายละเอียดรายบิล</button>
+                </div>
+              </div>
+              <div class="rep-filter-bar">
+                <div class="rep-filter-group">
+                  <label class="query-label">สถานะการชำระ</label>
+                  <select id="rep_s2_st" class="select">
+                    <option value="ชำระแล้ว" selected>ชำระแล้ว</option>
+                    <option value="">ทั้งหมด</option>
+                    <option value="เพิกถอนการชำระแล้ว">เพิกถอนแล้ว</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">กลุ่มช่วงวัย</label>
+                  <select id="rep_s2_ag" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ประเภทแพคเกจ</label>
+                  <select id="rep_s2_type" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ชื่อแพคเกจ</label>
+                  <select id="rep_s2_pkg" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">เดือนที่ซื้อ</label>
+                  <select id="rep_s2_mo" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">วิธีชำระเงิน</label>
+                  <select id="rep_s2_pay" class="select"></select>
+                </div>
+                <div class="rep-filter-group rep-filter-search">
+                  <label class="query-label">ค้นหาชื่อ / Member ID</label>
+                  <input type="text" id="rep_s2_q" class="input" placeholder="พิมพ์ชื่อ หรือ M-0000..." />
+                </div>
+                <button type="button" class="btn btn-secondary" data-rep-action="resetSec2">ล้างตัวกรอง</button>
+              </div>
+
+              <div class="rep-mini-kpi-row" id="rep_s2_kpis"></div>
+
+              <div id="rep_s2_cust_wrap">
+                <div class="table-wrap rep-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-rep-sort="sec2Cust:mid">Member ID ↕</th>
+                        <th data-rep-sort="sec2Cust:name">ชื่อลูกค้า ↕</th>
+                        <th data-rep-sort="sec2Cust:ag">กลุ่มช่วงวัย ↕</th>
+                        <th data-rep-sort="sec2Cust:mst">สถานะ ↕</th>
+                        <th>แพคเกจที่ซื้อทั้งหมด</th>
+                        <th class="text-right" data-rep-sort="sec2Cust:cnt">บิล ↕</th>
+                        <th class="text-right" data-rep-sort="sec2Cust:inc">ยอดรวม VAT ↕</th>
+                        <th class="text-right" data-rep-sort="sec2Cust:exc">ก่อน VAT ↕</th>
+                        <th data-rep-sort="sec2Cust:lastDt">ซื้อล่าสุด ↕</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rep_s2_cust_body"></tbody>
+                  </table>
+                </div>
+                <div class="rep-pagination" id="rep_s2_cust_pag"></div>
+              </div>
+
+              <div id="rep_s2_tx_wrap" style="display:none">
+                <div class="table-wrap rep-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-rep-sort="sec2Tx:dt">วันที่ ↕</th>
+                        <th data-rep-sort="sec2Tx:tx">เลขที่บิล ↕</th>
+                        <th data-rep-sort="sec2Tx:mid">Member ID ↕</th>
+                        <th data-rep-sort="sec2Tx:name">ชื่อลูกค้า ↕</th>
+                        <th data-rep-sort="sec2Tx:ag">กลุ่มช่วงวัย ↕</th>
+                        <th data-rep-sort="sec2Tx:pkg">แพคเกจ ↕</th>
+                        <th data-rep-sort="sec2Tx:type">ประเภท ↕</th>
+                        <th data-rep-sort="sec2Tx:pay">วิธีชำระ ↕</th>
+                        <th class="text-right" data-rep-sort="sec2Tx:inc">ยอดรวม VAT ↕</th>
+                        <th data-rep-sort="sec2Tx:st">สถานะ ↕</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rep_s2_tx_body"></tbody>
+                  </table>
+                </div>
+                <div class="rep-pagination" id="rep_s2_tx_pag"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-SECTION 3: PACKAGES BY AGE GROUP -->
+          <div id="rep_sec3" class="rep-section">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">แพคเกจตามช่วงวัย</h2>
+                  <p class="card-subtitle">วิเคราะห์สัดส่วนการซื้อ Membership / PT / Session ของแต่ละช่วงวัย</p>
+                </div>
+              </div>
+              <div class="rep-filter-bar">
+                <div class="rep-filter-group">
+                  <label class="query-label">สถานะบิล</label>
+                  <select id="rep_s3_st" class="select">
+                    <option value="ชำระแล้ว" selected>ชำระแล้ว</option>
+                    <option value="">ทั้งหมด</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">กลุ่มช่วงวัย</label>
+                  <select id="rep_s3_ag" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ประเภทแพคเกจ</label>
+                  <select id="rep_s3_type" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ชื่อแพคเกจ</label>
+                  <select id="rep_s3_pkg" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">เดือนที่ซื้อ</label>
+                  <select id="rep_s3_mo" class="select"></select>
+                </div>
+                <button type="button" class="btn btn-secondary" data-rep-action="resetSec3">ล้างตัวกรอง</button>
+              </div>
+
+              <div class="rep-charts-row">
+                <div class="rep-chart-box tall"><canvas id="rep_chart_s3_rev"></canvas></div>
+                <div class="rep-chart-box tall"><canvas id="rep_chart_s3_cnt"></canvas></div>
+              </div>
+
+              <h3 class="rep-sub-heading">สรุปยอดซื้อแยกตามช่วงวัยและประเภทแพคเกจ</h3>
+              <div class="table-wrap rep-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>กลุ่มช่วงวัย</th>
+                      <th class="text-right">ลูกค้า (คน)</th>
+                      <th class="text-right">Membership</th>
+                      <th class="text-right">PT</th>
+                      <th class="text-right">เซสชัน</th>
+                      <th class="text-right">ยอดขายรวม</th>
+                      <th class="text-right">สัดส่วน</th>
+                      <th>แพคเกจอันดับ 1</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep_s3_piv_body"></tbody>
+                  <tfoot id="rep_s3_piv_foot"></tfoot>
+                </table>
+              </div>
+
+              <h3 class="rep-sub-heading" style="margin-top:18px">รายละเอียดแพคเกจในแต่ละช่วงวัย</h3>
+              <div class="table-wrap rep-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th data-rep-sort="sec3:ag">กลุ่มช่วงวัย ↕</th>
+                      <th data-rep-sort="sec3:type">ประเภท ↕</th>
+                      <th data-rep-sort="sec3:pkg">ชื่อแพคเกจ ↕</th>
+                      <th class="text-right" data-rep-sort="sec3:tx">รายการ ↕</th>
+                      <th class="text-right" data-rep-sort="sec3:buyers">ลูกค้า ↕</th>
+                      <th class="text-right" data-rep-sort="sec3:rev">ยอดขายรวม ↕</th>
+                      <th class="text-right" data-rep-sort="sec3:share">สัดส่วน ↕</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep_s3_det_body"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-SECTION 4: USAGE BY DEMOGRAPHICS -->
+          <div id="rep_sec4" class="rep-section">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">ช่วงเวลาใช้บริการตามกลุ่มวัย</h2>
+                  <p class="card-subtitle">พฤติกรรมช่วงเวลา Check-in ของแต่ละช่วงวัยทั้งแบบ 5 ช่วงเวลาและรายชั่วโมง</p>
+                </div>
+                <div class="timeframe-pills">
+                  <button type="button" id="rep_s4_mode_slot" class="pill-btn active" data-rep-action="setSec4Mode" data-rep-val="slot">5 ช่วงเวลา</button>
+                  <button type="button" id="rep_s4_mode_hour" class="pill-btn" data-rep-action="setSec4Mode" data-rep-val="hour">รายชั่วโมง</button>
+                </div>
+              </div>
+              <div class="rep-filter-bar">
+                <div class="rep-filter-group">
+                  <label class="query-label">กลุ่มช่วงวัย</label>
+                  <select id="rep_s4_ag" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ประเภทวัน</label>
+                  <select id="rep_s4_daytype" class="select">
+                    <option value="">ทั้งหมด</option>
+                    <option value="weekday">วันธรรมดา (จ.–ศ.)</option>
+                    <option value="weekend">เสาร์–อาทิตย์</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">วันในสัปดาห์</label>
+                  <select id="rep_s4_dow" class="select">
+                    <option value="">ทั้งหมด</option>
+                    <option value="0">จันทร์</option><option value="1">อังคาร</option>
+                    <option value="2">พุธ</option><option value="3">พฤหัสบดี</option>
+                    <option value="4">ศุกร์</option><option value="5">เสาร์</option>
+                    <option value="6">อาทิตย์</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">เดือน</label>
+                  <select id="rep_s4_mo" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">แพคเกจที่ใช้เข้า</label>
+                  <select id="rep_s4_pkg" class="select"></select>
+                </div>
+                <button type="button" class="btn btn-secondary" data-rep-action="resetSec4">ล้างตัวกรอง</button>
+              </div>
+
+              <div class="rep-mini-kpi-row" id="rep_s4_kpis"></div>
+
+              <div class="rep-charts-row">
+                <div class="rep-chart-box tall"><canvas id="rep_chart_s4_stacked"></canvas></div>
+                <div class="rep-chart-box tall"><canvas id="rep_chart_s4_hourly"></canvas></div>
+              </div>
+
+              <div id="rep_s4_slot_wrap">
+                <div class="table-wrap rep-table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>กลุ่มช่วงวัย</th>
+                        <th class="text-right">06–08</th>
+                        <th class="text-right">09–11</th>
+                        <th class="text-right">12–15</th>
+                        <th class="text-right">16–18</th>
+                        <th class="text-right">19–21</th>
+                        <th class="text-right">รวม</th>
+                        <th class="text-right">สมาชิก</th>
+                        <th class="text-right">เฉลี่ย/คน</th>
+                        <th>ช่วงยอดนิยม</th>
+                      </tr>
+                    </thead>
+                    <tbody id="rep_s4_slot_body"></tbody>
+                    <tfoot id="rep_s4_slot_foot"></tfoot>
+                  </table>
+                </div>
+              </div>
+              <div id="rep_s4_hour_wrap" style="display:none">
+                <div class="table-wrap rep-table-wrap">
+                  <table id="rep_s4_hour_table"></table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-SECTION 5: CHECK-IN TRENDS -->
+          <div id="rep_sec5" class="rep-section">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">แนวโน้ม Check-in รายวัน / สัปดาห์ / เดือน / ปี</h2>
+                  <p class="card-subtitle">ติดตามปริมาณผู้ใช้บริการและชั่วโมง Peak ในแต่ละช่วงเวลา</p>
+                </div>
+                <div class="timeframe-pills" id="rep_s5_gran_group">
+                  <button type="button" class="pill-btn" data-rep-action="setSec5Gran" data-rep-val="day">วัน</button>
+                  <button type="button" class="pill-btn" data-rep-action="setSec5Gran" data-rep-val="dow">จ.–อา.</button>
+                  <button type="button" class="pill-btn" data-rep-action="setSec5Gran" data-rep-val="week">สัปดาห์</button>
+                  <button type="button" class="pill-btn active" data-rep-action="setSec5Gran" data-rep-val="month">เดือน</button>
+                  <button type="button" class="pill-btn" data-rep-action="setSec5Gran" data-rep-val="year">ปี</button>
+                </div>
+              </div>
+              <div class="rep-filter-bar">
+                <div class="rep-filter-group">
+                  <label class="query-label">ปี</label>
+                  <select id="rep_s5_yr" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">เดือน</label>
+                  <select id="rep_s5_mo" class="select"></select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">วันในสัปดาห์</label>
+                  <select id="rep_s5_dow" class="select">
+                    <option value="">ทั้งหมด</option>
+                    <option value="0">จันทร์</option><option value="1">อังคาร</option>
+                    <option value="2">พุธ</option><option value="3">พฤหัสบดี</option>
+                    <option value="4">ศุกร์</option><option value="5">เสาร์</option>
+                    <option value="6">อาทิตย์</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">ช่วงเวลา</label>
+                  <select id="rep_s5_slot" class="select">
+                    <option value="">ทุกช่วงเวลา</option>
+                    <option value="0">เช้าตรู่ (06–08)</option>
+                    <option value="1">สาย (09–11)</option>
+                    <option value="2">บ่าย (12–15)</option>
+                    <option value="3">เย็น (16–18)</option>
+                    <option value="4">ค่ำ (19–21)</option>
+                  </select>
+                </div>
+                <div class="rep-filter-group">
+                  <label class="query-label">กลุ่มช่วงวัย</label>
+                  <select id="rep_s5_ag" class="select"></select>
+                </div>
+                <button type="button" class="btn btn-secondary" data-rep-action="resetSec5">ล้างตัวกรอง</button>
+              </div>
+
+              <div class="rep-mini-kpi-row" id="rep_s5_kpis"></div>
+
+              <div class="rep-chart-box tall" style="margin-bottom:16px">
+                <canvas id="rep_chart_s5_main"></canvas>
+              </div>
+
+              <div class="table-wrap rep-table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th id="rep_s5_col_period" data-rep-sort="sec5:key">ช่วงเวลา ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:s0">06–08 ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:s1">09–11 ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:s2">12–15 ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:s3">16–18 ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:s4">19–21 ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:total">รวม ↕</th>
+                      <th class="text-right" data-rep-sort="sec5:uniq">สมาชิก ↕</th>
+                      <th class="text-right">Peak</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rep_s5_body"></tbody>
+                  <tfoot id="rep_s5_foot"></tfoot>
+                </table>
+              </div>
+              <div class="rep-pagination" id="rep_s5_pag"></div>
             </div>
           </div>
         </section>
@@ -976,6 +1563,14 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script defer src="js/config.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/utils.js"></script>
+  <script defer src="js/data.js"></script>
+  <script defer src="js/views/overview.js"></script>
+  <script defer src="js/views/sales.js"></script>
+  <script defer src="js/views/staff.js"></script>
+  <script defer src="js/views/report.js"></script>
+  <script defer src="js/main.js"></script>
 </body>
 </html>
