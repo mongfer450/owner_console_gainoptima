@@ -60,15 +60,14 @@ function parseRevenueCsv(csvText) {
   const header = rows[0].map((h) => h.trim());
   const idx = (name) => header.indexOf(name);
   const iTs = idx("Timestamp");
+  const iBillId = idx("รหัสรายการ");
   const iType = idx("ประเภทรายการ");
   const iCust = idx("ชื่อ-นามสกุล(ลูกค้า)");
   const iPkg = idx("Package ที่สมัคร");
   const iPrice = idx("ราคา");
-  const iEdited = idx("ยอดแก้ไข");
   const iPay = idx("ช่องทางการชำระเงิน");
   const iCustType = idx("ประเภทลูกค้า");
   const iStaff = idx("พนักงานที่ขาย");
-  const iStatus = idx("สถานะ");
 
   const txs = [];
   for (let r = 1; r < rows.length; r++) {
@@ -78,11 +77,7 @@ function parseRevenueCsv(csvText) {
 
     let pkg = (cols[iPkg] || "").trim();
     const rawPrice = (cols[iPrice] || "").trim();
-    const rawEdited = (cols[iEdited] || "").trim();
-
-    let amount = parseAmountVal(rawEdited);
-    if (amount === null) amount = parseAmountVal(rawPrice);
-    if (!pkg && parseAmountVal(rawPrice) === null && rawPrice) pkg = rawPrice;
+    const amount = parseAmountVal(rawPrice);
     if (amount === null) continue;
 
     let staff = (cols[iStaff] || "").trim();
@@ -91,19 +86,21 @@ function parseRevenueCsv(csvText) {
       staff = alt && alt !== "New" && alt !== "Old" ? alt : "ไม่ระบุ";
     }
 
+    const billId = iBillId >= 0 ? (cols[iBillId] || "").trim().toUpperCase() : "";
+
     txs.push({
       date: parsedTs.date,
       time: parsedTs.time,
       hour: parsedTs.hour,
       timeBand: getTimeBandFromHour(parsedTs.hour),
+      billId,
       category: normalizeCategoryLive(cols[iType], pkg),
       customerType: normalizeCustomerTypeLive(cols[iCustType], cols[iStaff]),
       package: pkg || "ไม่ระบุแพ็กเกจ",
       amount,
       payment: (cols[iPay] || "").trim() || "ไม่ระบุ",
       staff,
-      customer: (cols[iCust] || "").trim() || "ไม่ระบุ",
-      status: (cols[iStatus] || "").trim()
+      customer: (cols[iCust] || "").trim() || "ไม่ระบุ"
     });
   }
   txs.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));

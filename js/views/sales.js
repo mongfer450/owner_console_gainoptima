@@ -21,6 +21,7 @@ function getFilteredTransactions() {
 
 function aggregatePackages(txList) {
   const map = new Map();
+  const seenBills = new Set();
   txList.forEach((tx) => {
     const key = `${tx.package}__${tx.category}`;
     if (!map.has(key)) {
@@ -43,19 +44,23 @@ function aggregatePackages(txList) {
       });
     }
     const row = map.get(key);
-    row.qUnits += 1;
+    const billKey = tx.billId ? `${tx.category}__${tx.billId}` : "";
+    const isNewPkgUnit = !billKey || !seenBills.has(billKey);
+    if (billKey) seenBills.add(billKey);
+
+    if (isNewPkgUnit) row.qUnits += 1;
     row.qBaht += tx.amount;
     if (tx.customerType === "New") {
-      row.newUnits += 1;
+      if (isNewPkgUnit) row.newUnits += 1;
       row.newBaht += tx.amount;
     } else if (tx.customerType === "Renew") {
-      row.renewUnits += 1;
+      if (isNewPkgUnit) row.renewUnits += 1;
       row.renewBaht += tx.amount;
     } else {
-      row.otherUnits += 1;
+      if (isNewPkgUnit) row.otherUnits += 1;
     }
     if (row[tx.timeBand]) {
-      row[tx.timeBand][0] += 1;
+      if (isNewPkgUnit) row[tx.timeBand][0] += 1;
       row[tx.timeBand][1] += tx.amount;
     }
   });
